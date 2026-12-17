@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'providers/game_provider.dart';
 import 'screens/home_screen.dart';
+import 'theme/kahoot_theme.dart';
 
 void main() {
   runApp(
@@ -20,13 +21,7 @@ class HomeQuizApp extends StatelessWidget {
     return MaterialApp(
       title: 'Home Quiz',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF46178F),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      theme: buildKahootTheme(),
       home: const HomeScreen(),
     );
   }
