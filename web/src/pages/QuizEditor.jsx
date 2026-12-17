@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
 const EMPTY_QUESTION = () => ({
@@ -10,6 +10,29 @@ const EMPTY_QUESTION = () => ({
   correctIndex: 0,
 })
 
+const COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
+const ICONS = ['▲', '◆', '●', '■']
+
+const GRADIENTS = [
+  'linear-gradient(135deg,#e21b3c,#864cbf)',
+  'linear-gradient(135deg,#1368ce,#0066ff)',
+  'linear-gradient(135deg,#d89e00,#e21b3c)',
+  'linear-gradient(135deg,#26890c,#1368ce)',
+  'linear-gradient(135deg,#864cbf,#1368ce)',
+]
+
+// left%, top%, size-px, delay-s, duration-s
+const BUBBLES = [
+  [5, 10, 120, 0, 6],
+  [80, 5, 80, 0.8, 7.2],
+  [15, 70, 60, 1.6, 5.5],
+  [70, 60, 100, 2.4, 8.4],
+  [45, 85, 90, 3.2, 6.8],
+  [90, 40, 70, 4.0, 7.6],
+  [30, 30, 50, 4.8, 5.8],
+  [60, 15, 110, 1.2, 9.0],
+]
+
 export default function QuizEditor() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -18,11 +41,13 @@ export default function QuizEditor() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [questions, setQuestions] = useState([EMPTY_QUESTION()])
+  const [activeIdx, setActiveIdx] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [uploadingIdx, setUploadingIdx] = useState(null)
   // Track saved quiz ID so we can PUT on subsequent saves
   const [savedId, setSavedId] = useState(id || null)
+  const fileInputRef = useRef(null)
 
   useEffect(() => {
     if (!isNew) {
@@ -59,25 +84,24 @@ export default function QuizEditor() {
     }))
   }
 
-  const addQuestion = () => setQuestions(qs => [...qs, EMPTY_QUESTION()])
-
-  const removeQuestion = (idx) => {
-    if (questions.length === 1) return
-    setQuestions(qs => qs.filter((_, i) => i !== idx))
+  const addQuestion = () => {
+    const newIdx = questions.length
+    setQuestions(qs => [...qs, EMPTY_QUESTION()])
+    setActiveIdx(newIdx)
   }
 
-  const handleImageUpload = async (qIdx, file) => {
+  const handleImageUpload = async (file) => {
     if (!savedId) {
       setError('Save the quiz title first before uploading images.')
       return
     }
-    setUploadingIdx(qIdx)
+    setUploadingIdx(activeIdx)
     const form = new FormData()
-    form.append('image', file)
+    form.append('media', file) // Fixed: backend multer uses upload.single('media')
     try {
       const r = await fetch(`/api/quizzes/${savedId}/upload`, { method: 'POST', body: form })
       const data = await r.json()
-      updateQuestion(qIdx, 'imageUrl', data.url)
+      updateQuestion(activeIdx, 'imageUrl', data.url)
     } catch {
       setError('Image upload failed')
     } finally {
@@ -131,110 +155,191 @@ export default function QuizEditor() {
     }
   }
 
+  const q = questions[activeIdx] ?? questions[0]
+
   return (
-    <div className="page">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h1 className="page-title" style={{ margin: 0 }}>{isNew ? 'New Quiz' : 'Edit Quiz'}</h1>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button className="btn btn-secondary" onClick={() => navigate('/')}>Cancel</button>
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving…' : 'Save Quiz'}
-          </button>
-        </div>
+    <div className="kq-editor">
+      {/* Floating bubbles — reduced-motion safe via CSS */}
+      <div className="kq-bubbles" aria-hidden="true">
+        {BUBBLES.map(([left, top, size, delay, duration], i) => (
+          <div
+            key={i}
+            className="kq-bubble"
+            style={{
+              left: `${left}%`,
+              top: `${top}%`,
+              width: `${size}px`,
+              height: `${size}px`,
+              animationDelay: `${delay}s`,
+              animationDuration: `${duration}s`,
+            }}
+          />
+        ))}
       </div>
 
-      {error && (
-        <div className="card" style={{ borderLeft: '4px solid #e21b3c', marginBottom: '1rem' }}>
-          <p>{error}</p>
+      {/* Left sidebar */}
+      <aside className="kq-sidebar">
+        <div className="kq-sidebar-list">
+          {questions.map((qItem, i) => (
+            <button
+              key={i}
+              className={`kq-sidebar-item${i === activeIdx ? ' kq-sidebar-item--active' : ''}`}
+              onClick={() => setActiveIdx(i)}
+            >
+              <div
+                className="kq-sidebar-thumb"
+                style={{ background: qItem.imageUrl ? undefined : GRADIENTS[i % GRADIENTS.length] }}
+              >
+                {qItem.imageUrl
+                  ? <img src={qItem.imageUrl} alt="" className="kq-sidebar-thumb-img" />
+                  : <span className="kq-sidebar-qnum">{i + 1}</span>
+                }
+              </div>
+              <div className="kq-sidebar-meta">
+                <span className="kq-sidebar-title">
+                  {qItem.text.trim() || `Question ${i + 1}`}
+                </span>
+                <span className="kq-sidebar-timer">⏱ {qItem.timeLimit}s</span>
+                <div className="kq-sidebar-dots">
+                  {COLOURS.map((c, ci) => (
+                    <span key={ci} className="kq-sidebar-dot" style={{ background: c }} />
+                  ))}
+                </div>
+              </div>
+            </button>
+          ))}
         </div>
-      )}
-
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <div className="form-group">
-          <label>Quiz Title *</label>
-          <input className="input" value={title} onChange={e => setTitle(e.target.value)} placeholder="Enter quiz title" />
+        <div className="kq-sidebar-footer">
+          <button className="kq-add-btn" onClick={addQuestion}>+ Add</button>
         </div>
-        <div className="form-group" style={{ marginBottom: 0 }}>
-          <label>Description</label>
-          <input className="input" value={description} onChange={e => setDescription(e.target.value)} placeholder="Optional description" />
-        </div>
-      </div>
+      </aside>
 
-      <h2 style={{ fontSize: '1.3rem', fontWeight: 700, marginBottom: '1rem' }}>Questions ({questions.length})</h2>
-
-      {questions.map((q, qIdx) => (
-        <div key={qIdx} className="card" style={{ marginBottom: '1rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.8rem' }}>
-            <span style={{ fontWeight: 700, fontSize: '1rem' }}>Question {qIdx + 1}</span>
-            <button className="btn btn-danger btn-sm" onClick={() => removeQuestion(qIdx)} disabled={questions.length === 1}>
-              Remove
+      {/* Main panel */}
+      <div className="kq-main">
+        {/* Top bar — Kahoot header style */}
+        <div className="kq-topbar">
+          <input
+            className="kq-title-input"
+            value={title}
+            onChange={e => setTitle(e.target.value)}
+            placeholder="Enter quiz title…"
+            aria-label="Quiz title"
+          />
+          <div className="kq-topbar-actions">
+            <button className="kq-btn kq-btn--cancel" onClick={() => navigate('/')}>Cancel</button>
+            <button className="kq-btn kq-btn--save" onClick={handleSave} disabled={saving}>
+              {saving ? 'Saving…' : 'Save Quiz'}
             </button>
           </div>
+        </div>
 
-          <div className="form-group">
-            <label>Question Text</label>
-            <input className="input" value={q.text} onChange={e => updateQuestion(qIdx, 'text', e.target.value)}
-              placeholder="Enter question text" />
-          </div>
+        {error && (
+          <div className="kq-error" role="alert">{error}</div>
+        )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-            <div>
-              <label>Image</label>
-              <input type="file" accept="image/*" style={{ color: '#fff' }}
-                onChange={e => e.target.files[0] && handleImageUpload(qIdx, e.target.files[0])} />
-              {uploadingIdx === qIdx && <p style={{ fontSize: '0.8rem', color: '#aaa' }}>Uploading…</p>}
-              {q.imageUrl && (
-                <img src={q.imageUrl} alt="preview"
-                  style={{ marginTop: '0.5rem', maxHeight: '100px', borderRadius: '6px', objectFit: 'cover' }} />
-              )}
-            </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>Video URL</label>
-              <input className="input" value={q.videoUrl} onChange={e => updateQuestion(qIdx, 'videoUrl', e.target.value)}
-                placeholder="https://youtube.com/..." />
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label>Time Limit (seconds)</label>
-            <input className="input" type="number" min={10} max={60} value={q.timeLimit}
-              onChange={e => updateQuestion(qIdx, 'timeLimit', Number(e.target.value))}
-              style={{ width: '120px' }} />
-          </div>
-
-          <div>
-            <label style={{ marginBottom: '0.5rem' }}>Answer Options (select correct one)</label>
-            {q.options.map((opt, oIdx) => {
-              const colours = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
-              const icons = ['▲', '◆', '●', '■']
-              return (
-                <div key={oIdx} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
-                  <input
-                    type="radio"
-                    name={`correct-${qIdx}`}
-                    checked={q.correctIndex === oIdx}
-                    onChange={() => updateQuestion(qIdx, 'correctIndex', oIdx)}
-                    style={{ accentColor: colours[oIdx], width: '18px', height: '18px' }}
-                  />
-                  <span style={{
-                    background: colours[oIdx], borderRadius: '6px', padding: '0.3rem 0.6rem',
-                    fontWeight: 700, fontSize: '0.9rem', minWidth: '36px', textAlign: 'center'
-                  }}>{icons[oIdx]}</span>
-                  <input className="input" value={opt}
-                    onChange={e => updateOption(qIdx, oIdx, e.target.value)}
-                    placeholder={`Option ${oIdx + 1}${q.correctIndex === oIdx ? ' (correct)' : ''}`}
-                    style={{ flex: 1 }}
-                  />
-                </div>
-              )
-            })}
+        {/* Question text — white card, centered, large bold */}
+        <div className="kq-question-card">
+          <input
+            className="kq-question-input"
+            value={q.text}
+            onChange={e => updateQuestion(activeIdx, 'text', e.target.value)}
+            placeholder="Click to add a question…"
+            aria-label="Question text"
+          />
+          <div className="kq-timer-row">
+            <span className="kq-timer-label">⏱ Timer:</span>
+            <select
+              className="kq-timer-select"
+              value={q.timeLimit}
+              onChange={e => updateQuestion(activeIdx, 'timeLimit', Number(e.target.value))}
+              aria-label="Time limit"
+            >
+              {[5, 10, 20, 30, 45, 60].map(t => (
+                <option key={t} value={t}>{t}s</option>
+              ))}
+            </select>
           </div>
         </div>
-      ))}
 
-      <button className="btn btn-secondary" onClick={addQuestion} style={{ width: '100%', padding: '0.8rem' }}>
-        + Add Question
-      </button>
+        {/* Circular image / media upload zone */}
+        <div className="kq-media-zone">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={e => e.target.files[0] && handleImageUpload(e.target.files[0])}
+          />
+          <div
+            className={`kq-circle-upload${q.imageUrl ? ' kq-circle-upload--filled' : ''}`}
+            onClick={() => fileInputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            aria-label="Upload image or video"
+            onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && fileInputRef.current?.click()}
+          >
+            {uploadingIdx === activeIdx ? (
+              <span className="kq-upload-hint">Uploading…</span>
+            ) : q.imageUrl ? (
+              <img src={q.imageUrl} alt="question media" className="kq-circle-img" />
+            ) : (
+              <div className="kq-upload-placeholder">
+                <span className="kq-upload-icon" aria-hidden="true">📷</span>
+                <span className="kq-upload-hint">Upload image or video</span>
+              </div>
+            )}
+          </div>
+
+          {/* Floating control bar below the circle */}
+          <div className="kq-media-controls">
+            <button className="kq-media-btn" title="Use as background">★ Use as background</button>
+            <button className="kq-media-btn kq-media-btn--icon" title="Crop" aria-label="Crop image">✂</button>
+            <button className="kq-media-btn kq-media-btn--icon" title="Info" aria-label="Media info">ℹ</button>
+            <button
+              className="kq-media-btn kq-media-btn--icon kq-media-btn--danger"
+              title="Remove image"
+              aria-label="Remove image"
+              onClick={() => updateQuestion(activeIdx, 'imageUrl', '')}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* 2×2 answer button grid */}
+        <div className="kq-answers-grid">
+          {q.options.map((opt, oIdx) => (
+            <div
+              key={oIdx}
+              className="kq-answer-btn"
+              style={{ background: COLOURS[oIdx] }}
+            >
+              <span className="kq-answer-icon" aria-hidden="true">{ICONS[oIdx]}</span>
+              <input
+                className="kq-answer-input"
+                value={opt}
+                onChange={e => updateOption(activeIdx, oIdx, e.target.value)}
+                placeholder="Add answer…"
+                aria-label={`Answer option ${oIdx + 1}`}
+              />
+              {/* Correct-answer selector: green circle with ✓ when active */}
+              <button
+                className={`kq-correct-btn${q.correctIndex === oIdx ? ' kq-correct-btn--active' : ''}`}
+                onClick={() => updateQuestion(activeIdx, 'correctIndex', oIdx)}
+                aria-label={q.correctIndex === oIdx ? 'Correct answer (click to change)' : 'Set as correct answer'}
+                aria-pressed={q.correctIndex === oIdx}
+              >
+                {q.correctIndex === oIdx ? '✓' : ''}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* "+ Add more answers" — visual only; 4-option limit matches game logic */}
+        <button className="kq-add-more-btn" title="Max 4 answers supported" disabled>
+          + Add more answers
+        </button>
+      </div>
     </div>
   )
 }
