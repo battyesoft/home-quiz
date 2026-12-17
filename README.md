@@ -26,3 +26,19 @@ ifconfig | grep "inet " | grep -v 127.0.0.1
 # 5. Flutter (new terminal)
 cd flutter_app && flutter run
 ```
+
+## Docker
+
+```bash
+docker compose up --build
+```
+
+Opens:
+- Web app: http://localhost:3000
+- Backend API: http://localhost:3001
+
+Data and uploads persist in `backend/data/` and `backend/uploads/` on the host.
+
+Note: Flutter runs on device (not in Docker). Edit `flutter_app/lib/config.dart`
+and set `kServerUrl` to your machine's LAN IP or `http://localhost:3001` if on
+the same machine as Docker.
