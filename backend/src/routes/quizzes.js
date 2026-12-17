@@ -47,7 +47,13 @@ router.get('/:id', (req, res) => {
     .all(quiz.id);
 
   for (const q of questions) {
-    q.options = db.prepare('SELECT * FROM options WHERE question_id = ?').all(q.id);
+    const opts = db.prepare('SELECT * FROM options WHERE question_id = ?').all(q.id);
+    q.options = opts.map(o => ({ id: o.id, text: o.text, isCorrect: !!o.is_correct }));
+    // Normalise to camelCase so the frontend receives consistent field names
+    q.imageUrl = q.image_url || '';
+    q.videoUrl = q.video_url || '';
+    q.timeLimit = q.time_limit ?? 20;
+    delete q.image_url; delete q.video_url; delete q.time_limit;
   }
 
   res.json({ ...quiz, questions });

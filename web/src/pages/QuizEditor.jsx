@@ -132,7 +132,17 @@ export default function QuizEditor() {
         })
       }
 
-      // Save questions sequentially (backend may not support bulk)
+      // Save questions — delete existing ones first on edit to avoid duplicates,
+      // then re-create all from current state
+      if (!isNew && savedId) {
+        const existing = await fetch(`/api/quizzes/${quizId}`).then(r => r.json())
+        await Promise.all(
+          (existing.questions || []).map(eq =>
+            fetch(`/api/questions/${eq.id}`, { method: 'DELETE' })
+          )
+        )
+      }
+
       for (const q of questions) {
         await fetch(`/api/quizzes/${quizId}/questions`, {
           method: 'POST',
