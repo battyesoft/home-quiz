@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test'
 
 test('create quiz and add question', async ({ page }) => {
+  const quizTitle = `Test Quiz E2E ${Date.now()}`
   await page.goto('/')
 
   // Click "New Quiz" on the home page
@@ -10,7 +11,7 @@ test('create quiz and add question', async ({ page }) => {
   await expect(page).toHaveURL(/\/quiz\/new/)
 
   // Enter quiz title in the Kahoot-style top bar
-  await page.locator('.kq-title-input').fill('Test Quiz E2E')
+  await page.locator('.kq-title-input').fill(quizTitle)
 
   // Enter question text in the centered white card
   await page.locator('.kq-question-input').fill('What is 2 + 2?')
@@ -34,5 +35,5 @@ test('create quiz and add question', async ({ page }) => {
   await expect(page).toHaveURL('http://localhost:5173/', { timeout: 10000 })
 
   // The newly created quiz should appear in the quiz list
-  await expect(page.getByText('Test Quiz E2E')).toBeVisible()
+  await expect(page.getByText(quizTitle).first()).toBeVisible()
 })
