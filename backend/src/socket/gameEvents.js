@@ -44,7 +44,11 @@ function registerGameEvents(io) {
         .prepare('SELECT COUNT(*) AS c FROM players WHERE game_id = ?')
         .get(game.id).c;
 
-      io.to(gamePin).emit('player_joined', { playerName, count });
+      const allPlayers = db
+        .prepare('SELECT id, name FROM players WHERE game_id = ? ORDER BY rowid ASC')
+        .all(game.id);
+
+      io.to(gamePin).emit('player_joined', { playerName, count, players: allPlayers });
       socket.emit('player_registered', { playerId, gamePin });
       socket.emit('joined', { playerId, gamePin, playerName }); // confirms join to this player
     });

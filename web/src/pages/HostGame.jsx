@@ -37,7 +37,13 @@ export default function HostGame() {
 
   // Socket listeners
   useEffect(() => {
-    const onPlayerJoined = ({ players: pl }) => setPlayers(pl || [])
+    const onPlayerJoined = ({ players: pl, playerName }) => {
+      if (pl) {
+        setPlayers(pl.map(p => p.name ?? p))
+      } else if (playerName) {
+        setPlayers(prev => [...prev, playerName])
+      }
+    }
     const onQuestion = (data) => {
       setPhase('question')
       setCurrentQuestion(data)
