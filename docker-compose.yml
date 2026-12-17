@@ -6,6 +6,8 @@ services:
     volumes:
       - ./backend/data:/app/data
       - ./backend/uploads:/app/uploads
+    environment:
+      - DB_PATH=/app/data/quiz.db
     restart: unless-stopped
 
   web:
