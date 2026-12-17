@@ -46,6 +46,7 @@ function registerGameEvents(io) {
 
       io.to(gamePin).emit('player_joined', { playerName, count });
       socket.emit('player_registered', { playerId, gamePin });
+      socket.emit('joined', { playerId, gamePin, playerName }); // confirms join to this player
     });
 
     // ------------------------------------------------------------------ //

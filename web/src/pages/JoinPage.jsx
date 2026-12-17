@@ -44,11 +44,9 @@ export default function JoinPage() {
     setTimeout(() => {
       socket.off('joined', onJoined)
       socket.off('error', onErr)
-      if (joining) {
-        sessionStorage.setItem('hq_pin', trimPin)
-        sessionStorage.setItem('hq_name', trimName)
-        navigate('/play/game')
-      }
+      sessionStorage.setItem('hq_pin', trimPin)
+      sessionStorage.setItem('hq_name', trimName)
+      navigate('/play/game')
     }, 3000)
   }
 
