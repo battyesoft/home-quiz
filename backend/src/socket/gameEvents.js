@@ -1,0 +1,232 @@
+'use strict';
+
+const { v4: uuidv4 } = require('uuid');
+const { getDb } = require('../db');
+
+// In-memory per-game timing state
+// key: gamePin, value: { questionStartTime: number, timeLimit: number }
+const gameTimers = new Map();
+
+function registerGameEvents(io) {
+  io.on('connection', (socket) => {
+    // ------------------------------------------------------------------ //
+    //  host_join { gamePin }                                               //
+    // ------------------------------------------------------------------ //
+    socket.on('host_join', ({ gamePin } = {}) => {
+      if (!gamePin) return;
+      const db = getDb();
+      const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
+      if (!game) return socket.emit('error', { message: 'Game not found' });
+
+      db.prepare('UPDATE games SET host_socket_id = ? WHERE pin = ?').run(socket.id, gamePin);
+      socket.join(gamePin);
+      socket.emit('host_joined', { gamePin, state: game.state });
+    });
+
+    // ------------------------------------------------------------------ //
+    //  player_join { gamePin, playerName }                                 //
+    // ------------------------------------------------------------------ //
+    socket.on('player_join', ({ gamePin, playerName } = {}) => {
+      if (!gamePin || !playerName) return;
+      const db = getDb();
+      const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
+      if (!game) return socket.emit('error', { message: 'Game not found' });
+      if (game.state !== 'waiting') return socket.emit('error', { message: 'Game already started' });
+
+      const playerId = uuidv4();
+      db.prepare(
+        'INSERT INTO players (id, game_id, name, socket_id) VALUES (?, ?, ?, ?)'
+      ).run(playerId, game.id, playerName, socket.id);
+
+      socket.join(gamePin);
+
+      const count = db
+        .prepare('SELECT COUNT(*) AS c FROM players WHERE game_id = ?')
+        .get(game.id).c;
+
+      io.to(gamePin).emit('player_joined', { playerName, count });
+      socket.emit('player_registered', { playerId, gamePin });
+    });
+
+    // ------------------------------------------------------------------ //
+    //  host_start_game { gamePin }                                         //
+    // ------------------------------------------------------------------ //
+    socket.on('host_start_game', ({ gamePin } = {}) => {
+      if (!gamePin) return;
+      const db = getDb();
+      const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
+      if (!game) return socket.emit('error', { message: 'Game not found' });
+
+      db.prepare("UPDATE games SET state = 'active', current_question_index = 0 WHERE pin = ?").run(gamePin);
+
+      emitQuestion(io, db, gamePin, 0);
+    });
+
+    // ------------------------------------------------------------------ //
+    //  player_answer { gamePin, questionIndex, optionIndex }               //
+    // ------------------------------------------------------------------ //
+    socket.on('player_answer', ({ gamePin, questionIndex, optionIndex } = {}) => {
+      if (!gamePin || questionIndex == null || optionIndex == null) return;
+      const db = getDb();
+
+      const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
+      if (!game) return;
+
+      // Look up player by socket
+      const player = db.prepare('SELECT * FROM players WHERE socket_id = ? AND game_id = ?').get(socket.id, game.id);
+      if (!player) return;
+
+      // Prevent double-answer for same question
+      const existing = db
+        .prepare('SELECT id FROM answers WHERE game_id = ? AND player_id = ? AND question_index = ?')
+        .get(game.id, player.id, questionIndex);
+      if (existing) return;
+
+      // Fetch the question at this index
+      const question = db
+        .prepare(
+          'SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC, id ASC LIMIT 1 OFFSET ?'
+        )
+        .get(game.quiz_id, questionIndex);
+      if (!question) return;
+
+      const timer = gameTimers.get(gamePin);
+      const timeLimit = timer ? timer.timeLimit : question.time_limit;
+      const elapsed = timer ? (Date.now() - timer.questionStartTime) / 1000 : timeLimit;
+      const timeRemaining = Math.max(0, timeLimit - elapsed);
+
+      // Check if chosen option is correct
+      const options = db
+        .prepare('SELECT * FROM options WHERE question_id = ? ORDER BY id ASC')
+        .all(question.id);
+      const chosenOption = options[optionIndex];
+      const isCorrect = chosenOption ? chosenOption.is_correct === 1 : false;
+
+      const points = isCorrect ? Math.max(0, Math.floor(1000 * (timeRemaining / timeLimit))) : 0;
+
+      // Save answer
+      db.prepare(
+        'INSERT INTO answers (id, game_id, player_id, question_index, option_index, points) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(uuidv4(), game.id, player.id, questionIndex, optionIndex, points);
+
+      // Update player total_points
+      db.prepare('UPDATE players SET total_points = total_points + ? WHERE id = ?').run(points, player.id);
+
+      const updatedPlayer = db.prepare('SELECT total_points FROM players WHERE id = ?').get(player.id);
+
+      socket.emit('answer_result', {
+        correct: isCorrect,
+        points,
+        totalPoints: updatedPlayer.total_points,
+      });
+    });
+
+    // ------------------------------------------------------------------ //
+    //  host_next_question { gamePin }                                      //
+    // ------------------------------------------------------------------ //
+    socket.on('host_next_question', ({ gamePin } = {}) => {
+      if (!gamePin) return;
+      const db = getDb();
+      const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
+      if (!game) return;
+
+      const totalQuestions = db
+        .prepare('SELECT COUNT(*) AS c FROM questions WHERE quiz_id = ?')
+        .get(game.quiz_id).c;
+
+      const nextIndex = game.current_question_index + 1;
+
+      if (nextIndex < totalQuestions) {
+        db.prepare('UPDATE games SET current_question_index = ? WHERE pin = ?').run(nextIndex, gamePin);
+        emitQuestion(io, db, gamePin, nextIndex);
+      } else {
+        // End the game
+        db.prepare("UPDATE games SET state = 'ended' WHERE pin = ?").run(gamePin);
+        gameTimers.delete(gamePin);
+
+        const players = db
+          .prepare('SELECT name, total_points FROM players WHERE game_id = ? ORDER BY total_points DESC')
+          .all(game.id);
+
+        const leaderboard = players.map((p, i) => ({
+          name: p.name,
+          points: p.total_points,
+          rank: i + 1,
+        }));
+
+        io.to(gamePin).emit('game_ended', { leaderboard });
+      }
+    });
+
+    // ------------------------------------------------------------------ //
+    //  host_show_leaderboard { gamePin }                                   //
+    // ------------------------------------------------------------------ //
+    socket.on('host_show_leaderboard', ({ gamePin } = {}) => {
+      if (!gamePin) return;
+      const db = getDb();
+      const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
+      if (!game) return;
+
+      const players = db
+        .prepare('SELECT name, total_points FROM players WHERE game_id = ? ORDER BY total_points DESC')
+        .all(game.id);
+
+      const ranked = players.map((p, i) => ({
+        name: p.name,
+        points: p.total_points,
+        rank: i + 1,
+      }));
+
+      io.to(gamePin).emit('leaderboard', { players: ranked });
+    });
+
+    // ------------------------------------------------------------------ //
+    //  disconnect                                                          //
+    // ------------------------------------------------------------------ //
+    socket.on('disconnect', () => {
+      // Update socket_id to empty so player can rejoin
+      const db = getDb();
+      db.prepare("UPDATE players SET socket_id = '' WHERE socket_id = ?").run(socket.id);
+    });
+  });
+}
+
+// Helper: emit the current question to a game room
+function emitQuestion(io, db, gamePin, questionIndex) {
+  const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
+  if (!game) return;
+
+  const question = db
+    .prepare(
+      'SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC, id ASC LIMIT 1 OFFSET ?'
+    )
+    .get(game.quiz_id, questionIndex);
+
+  if (!question) return;
+
+  // Store timing
+  gameTimers.set(gamePin, {
+    questionStartTime: Date.now(),
+    timeLimit: question.time_limit,
+  });
+
+  const options = db
+    .prepare('SELECT text FROM options WHERE question_id = ? ORDER BY id ASC')
+    .all(question.id);
+
+  const totalQuestions = db
+    .prepare('SELECT COUNT(*) AS c FROM questions WHERE quiz_id = ?')
+    .get(game.quiz_id).c;
+
+  io.to(gamePin).emit('question', {
+    index: questionIndex,
+    text: question.text,
+    imageUrl: question.image_url,
+    videoUrl: question.video_url,
+    options,
+    timeLimit: question.time_limit,
+    totalQuestions,
+  });
+}
+
+module.exports = { registerGameEvents };
