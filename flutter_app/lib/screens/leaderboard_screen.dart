@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
+import '../theme/kahoot_theme.dart';
 import 'question_screen.dart';
 import 'game_end_screen.dart';
 
@@ -31,82 +32,262 @@ class LeaderboardScreen extends StatelessWidget {
         final myName = provider.playerName;
 
         return Scaffold(
-          backgroundColor: const Color(0xFF46178F),
-          appBar: AppBar(
-            backgroundColor: const Color(0xFF46178F),
-            elevation: 0,
-            automaticallyImplyLeading: false,
-            title: const Text(
-              'Leaderboard',
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          body: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  KahootColors.darkGradientTop,
+                  KahootColors.darkGradientBottom,
+                ],
+              ),
             ),
-          ),
-          body: Column(
-            children: [
-              Expanded(
-                child: board.isEmpty
-                    ? const Center(
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Title
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.leaderboard, color: KahootColors.gold, size: 28),
+                        SizedBox(width: 10),
+                        Text(
+                          'Leaderboard',
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  if (board.isEmpty)
+                    const Expanded(
+                      child: Center(
                         child: Text(
-                          'Loading leaderboard...',
-                          style: TextStyle(color: Colors.white70),
+                          'Loading\u2026',
+                          style: TextStyle(color: Colors.white54),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    // Podium (top 3)
+                    if (board.length >= 2)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: _buildPodium(board, myName),
+                      ),
+
+                    // Remaining players (rank 4+)
+                    if (board.length > 3)
+                      Expanded(
+                        child: ListView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: board.length - 3,
+                          itemBuilder: (_, i) {
+                            return _buildRankRow(
+                              board[i + 3] as Map,
+                              i + 4,
+                              myName,
+                            );
+                          },
                         ),
                       )
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        itemCount: board.length,
-                        itemBuilder: (context, index) {
-                          final entry = board[index] as Map;
-                          final name = entry['playerName']?.toString() ?? '';
-                          final points = (entry['points'] ?? 0) as num;
-                          final isMe = name == myName;
+                    else
+                      const Spacer(),
+                  ],
 
-                          return Container(
-                            margin: const EdgeInsets.symmetric(vertical: 4),
-                            decoration: BoxDecoration(
-                              color: isMe ? Colors.amber : Colors.white.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: isMe ? Colors.amber.shade800 : Colors.white24,
-                                child: Text(
-                                  '${index + 1}',
-                                  style: TextStyle(
-                                    color: isMe ? Colors.white : Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              title: Text(
-                                name,
-                                style: TextStyle(
-                                  color: isMe ? Colors.black87 : Colors.white,
-                                  fontWeight: isMe ? FontWeight.bold : FontWeight.normal,
-                                ),
-                              ),
-                              trailing: Text(
-                                '${points.toInt()} pts',
-                                style: TextStyle(
-                                  color: isMe ? Colors.black87 : Colors.white70,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
+                  // Bottom hint
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Waiting for next question\u2026',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white.withValues(alpha: 0.5),
                       ),
+                    ),
+                  ),
+                ],
               ),
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'Waiting for next question...',
-                  style: TextStyle(color: Colors.white60, fontSize: 14),
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },
+    );
+  }
+
+  // ── podium ───────────────────────────────────────────────────────────────
+
+  Widget _buildPodium(List<dynamic> board, String myName) {
+    // Kahoot order: 2nd left, 1st centre, 3rd right.
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (board.length >= 2)
+          _PodiumSlot(
+            entry: board[1] as Map,
+            rank: 2,
+            blockHeight: 70,
+            medalColor: KahootColors.silver,
+            isMe: (board[1] as Map)['playerName']?.toString() == myName,
+          ),
+        const SizedBox(width: 8),
+        _PodiumSlot(
+          entry: board[0] as Map,
+          rank: 1,
+          blockHeight: 100,
+          medalColor: KahootColors.gold,
+          isMe: (board[0] as Map)['playerName']?.toString() == myName,
+        ),
+        const SizedBox(width: 8),
+        if (board.length >= 3)
+          _PodiumSlot(
+            entry: board[2] as Map,
+            rank: 3,
+            blockHeight: 55,
+            medalColor: KahootColors.bronze,
+            isMe: (board[2] as Map)['playerName']?.toString() == myName,
+          ),
+      ],
+    );
+  }
+
+  // ── rank row (4th place and below) ───────────────────────────────────────
+
+  Widget _buildRankRow(Map entry, int rank, String myName) {
+    final name = entry['playerName']?.toString() ?? '';
+    final points = (entry['points'] ?? 0) as num;
+    final isMe = name == myName;
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: isMe
+            ? KahootColors.primaryBlue
+            : Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 32,
+            child: Text(
+              '$rank',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              name,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: isMe ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ),
+          Text(
+            '${points.toInt()} pts',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.85),
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── podium slot widget ───────────────────────────────────────────────────────
+
+class _PodiumSlot extends StatelessWidget {
+  final Map entry;
+  final int rank;
+  final double blockHeight;
+  final Color medalColor;
+  final bool isMe;
+
+  const _PodiumSlot({
+    required this.entry,
+    required this.rank,
+    required this.blockHeight,
+    required this.medalColor,
+    required this.isMe,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final name = entry['playerName']?.toString() ?? '';
+    final points = (entry['points'] ?? 0) as num;
+
+    final String medal = switch (rank) {
+      1 => '🥇',
+      2 => '🥈',
+      _ => '🥉',
+    };
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(medal, style: TextStyle(fontSize: rank == 1 ? 32 : 26)),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: 90,
+          child: Text(
+            name,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: isMe ? KahootColors.primaryBlue : Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: rank == 1 ? 15 : 13,
+            ),
+          ),
+        ),
+        Text(
+          '${points.toInt()}',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.75),
+            fontSize: 13,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: 90,
+          height: blockHeight,
+          decoration: BoxDecoration(
+            color: medalColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+          ),
+          child: Center(
+            child: Text(
+              '$rank',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

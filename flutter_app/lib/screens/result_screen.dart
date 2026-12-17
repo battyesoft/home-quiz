@@ -3,8 +3,34 @@ import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
 import 'leaderboard_screen.dart';
 
-class ResultScreen extends StatelessWidget {
+class ResultScreen extends StatefulWidget {
   const ResultScreen({super.key});
+
+  @override
+  State<ResultScreen> createState() => _ResultScreenState();
+}
+
+class _ResultScreenState extends State<ResultScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _scaleCtrl;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _scaleCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+    _scale = CurvedAnimation(parent: _scaleCtrl, curve: Curves.elasticOut);
+    _scaleCtrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _scaleCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,43 +49,85 @@ class ResultScreen extends StatelessWidget {
         final correct = result['correct'] == true;
         final pointsEarned = (result['points'] ?? 0) as num;
 
+        final topColor = correct
+            ? const Color(0xFF26890C)
+            : const Color(0xFFE21B3C);
+        final bottomColor = correct
+            ? const Color(0xFF1A5A08)
+            : const Color(0xFF8B1020);
+
         return Scaffold(
-          backgroundColor: correct ? const Color(0xFF26890C) : const Color(0xFFE21B3C),
-          body: SafeArea(
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    correct ? Icons.check_circle : Icons.cancel,
-                    size: 100,
-                    color: Colors.white,
+          body: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [topColor, bottomColor],
+              ),
+            ),
+            child: SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // Animated ✓ / ✗ circle
+                      ScaleTransition(
+                        scale: _scale,
+                        child: Container(
+                          width: 120,
+                          height: 120,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            correct ? Icons.check_rounded : Icons.close_rounded,
+                            size: 72,
+                            color: topColor,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+                      Text(
+                        correct ? 'Correct!' : 'Incorrect',
+                        style: const TextStyle(
+                          fontSize: 38,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                      if (correct) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          '+${pointsEarned.toInt()} points',
+                          style: const TextStyle(
+                            fontSize: 30,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Text(
+                        'Total: ${provider.myPoints} pts',
+                        style: TextStyle(
+                          fontSize: 18,
+                          color: Colors.white.withValues(alpha: 0.80),
+                        ),
+                      ),
+                      const SizedBox(height: 56),
+                      Text(
+                        'Waiting for leaderboard\u2026',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.white.withValues(alpha: 0.65),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    correct ? 'Correct!' : 'Incorrect',
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '+${pointsEarned.toInt()} points',
-                    style: const TextStyle(fontSize: 24, color: Colors.white),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Total: ${provider.myPoints} points',
-                    style: const TextStyle(fontSize: 18, color: Colors.white70),
-                  ),
-                  const SizedBox(height: 40),
-                  const Text(
-                    'Waiting for leaderboard...',
-                    style: TextStyle(fontSize: 14, color: Colors.white60),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

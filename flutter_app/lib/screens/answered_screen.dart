@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
+import '../theme/kahoot_theme.dart';
 import 'result_screen.dart';
 
 class AnsweredScreen extends StatelessWidget {
@@ -18,23 +19,43 @@ class AnsweredScreen extends StatelessWidget {
             );
           });
         }
-        return const Scaffold(
-          backgroundColor: Color(0xFF46178F),
+
+        return Scaffold(
+          backgroundColor: KahootColors.questionHeader,
           body: SafeArea(
             child: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.check_circle_outline, size: 80, color: Colors.white70),
-                  SizedBox(height: 24),
-                  Text(
-                    'Answer submitted!',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+                  Container(
+                    width: 100,
+                    height: 100,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.check_rounded,
+                      size: 56,
+                      color: Colors.white,
+                    ),
                   ),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 28),
+                  const Text(
+                    'Answer submitted!',
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Text(
-                    'Waiting for results...',
-                    style: TextStyle(fontSize: 16, color: Colors.white70),
+                    'Waiting for other players\u2026',
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: Colors.white.withValues(alpha: 0.65),
+                    ),
                   ),
                 ],
               ),

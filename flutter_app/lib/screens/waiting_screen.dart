@@ -1,10 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
+import '../theme/kahoot_theme.dart';
+import '../widgets/bubble_background.dart';
 import 'question_screen.dart';
 
-class WaitingScreen extends StatelessWidget {
+class WaitingScreen extends StatefulWidget {
   const WaitingScreen({super.key});
+
+  @override
+  State<WaitingScreen> createState() => _WaitingScreenState();
+}
+
+class _WaitingScreenState extends State<WaitingScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _dotCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _dotCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _dotCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,25 +43,100 @@ class WaitingScreen extends StatelessWidget {
             );
           });
         }
+
         return Scaffold(
-          backgroundColor: const Color(0xFF46178F),
-          body: SafeArea(
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const CircularProgressIndicator(color: Colors.white),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Joined as ${provider.playerName}',
-                    style: const TextStyle(fontSize: 20, color: Colors.white70),
+          body: BubbleBackground(
+            child: SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // PIN card
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 36,
+                          vertical: 20,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.10),
+                              blurRadius: 16,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              'GAME PIN',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: KahootColors.textDark.withValues(
+                                  alpha: 0.5,
+                                ),
+                                letterSpacing: 2,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              provider.gamePin,
+                              style: const TextStyle(
+                                fontSize: 52,
+                                fontWeight: FontWeight.w900,
+                                color: KahootColors.primaryBlue,
+                                letterSpacing: 6,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      // Player name
+                      Text(
+                        provider.playerName,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: KahootColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'You\'re in!',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: KahootColors.textDark.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      const SizedBox(height: 40),
+                      // Pulsing dots
+                      AnimatedBuilder(
+                        animation: _dotCtrl,
+                        builder: (_, _) {
+                          final dotCount = (_dotCtrl.value * 3)
+                              .floor()
+                              .clamp(0, 2);
+                          final dots = '.' * (dotCount + 1);
+                          return Text(
+                            'Waiting for host to start$dots',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: KahootColors.textDark.withValues(
+                                alpha: 0.65,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Waiting for host to start...',
-                    style: TextStyle(fontSize: 18, color: Colors.white),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
