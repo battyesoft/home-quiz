@@ -8,6 +8,18 @@ const { getDb } = require('../db');
 const gameTimers = new Map();
 
 function registerGameEvents(io) {
+  /**
+   * Emit player_joined to a game room AND directly to the stored host socket,
+   * so the host sees the update even if its socket reconnected and hasn't
+   * re-joined the room yet.
+   */
+  function emitPlayerJoined(db, gamePin, payload) {
+    emitPlayerJoined(db, gamePin, payload);
+    const game = db.prepare('SELECT host_socket_id FROM games WHERE pin = ?').get(gamePin);
+    if (game && game.host_socket_id) {
+      io.to(game.host_socket_id).emit('player_joined', payload);
+    }
+  }
   io.on('connection', (socket) => {
     // ------------------------------------------------------------------ //
     //  host_join { gamePin }                                               //
@@ -58,7 +70,7 @@ function registerGameEvents(io) {
         const connectedPlayers = db
           .prepare("SELECT id, name, avatar FROM players WHERE game_id = ? AND socket_id != '' ORDER BY rowid ASC")
           .all(game.id);
-        io.to(gamePin).emit('player_joined', { playerName, count: connectedPlayers.length, players: connectedPlayers });
+        emitPlayerJoined(db, gamePin, { playerName, count: connectedPlayers.length, players: connectedPlayers });
         return;
       }
 
@@ -78,7 +90,7 @@ function registerGameEvents(io) {
         .prepare('SELECT id, name, avatar FROM players WHERE game_id = ? ORDER BY rowid ASC')
         .all(game.id);
 
-      io.to(gamePin).emit('player_joined', { playerName, count, players: allPlayers });
+      emitPlayerJoined(db, gamePin, { playerName, count, players: allPlayers });
       socket.emit('player_registered', { playerId, gamePin });
       socket.emit('joined', { playerId, gamePin, playerName }); // confirms join to this player
     });
@@ -277,7 +289,8 @@ function registerGameEvents(io) {
             "SELECT id, name, avatar FROM players WHERE game_id = ? AND socket_id != '' ORDER BY rowid ASC"
           )
           .all(record.gameId);
-        io.to(record.pin).emit('player_joined', { players: connectedPlayers });
+        // Emit to room + directly to host socket via helper
+        emitPlayerJoined(db, record.pin, { players: connectedPlayers });
       }
     });
   });
