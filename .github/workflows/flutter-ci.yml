@@ -1,9 +1,10 @@
 name: Flutter CI
 on:
   push:
-    branches: [feature/flutter, main]
+    branches: [feature/flutter, feature/test-suite, main]
 jobs:
-  build:
+  test:
+    name: Flutter unit & widget tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,4 +16,32 @@ jobs:
         with:
           flutter-version: '3.x'
           channel: stable
-      - run: cd flutter_app && flutter pub get && flutter analyze --no-fatal-infos && flutter test
+      - run: cd flutter_app && flutter pub get
+      - run: cd flutter_app && flutter analyze --no-fatal-infos
+      - run: cd flutter_app && flutter test   # unit + widget tests (no device needed)
+
+  build-android:
+    name: Flutter Android build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.x'
+          channel: stable
+      - run: cd flutter_app && flutter pub get && flutter build apk --debug
+
+  build-web:
+    name: Flutter web build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.x'
+          channel: stable
+      - run: cd flutter_app && flutter pub get && flutter build web --release

@@ -17,3 +17,13 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+  flutter-web:
+    build:
+      context: ./flutter_app
+      dockerfile: Dockerfile.web
+    ports:
+      - "3002:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
