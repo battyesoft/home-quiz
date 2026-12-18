@@ -77,9 +77,84 @@ test('host sees leaderboard between questions when clicked', async ({ browser, r
   await expect(playerPage.locator('button').first()).toBeVisible({ timeout: 15000 })
   await playerPage.locator('button').nth(0).click()
   await expect(playerPage.getByText('Answer submitted!')).toBeVisible({ timeout: 5000 })
-  await hostPage.getByRole('button', { name: /Show Scores/i }).click()
+  await hostPage.getByRole('button', { name: /Next/i }).click()
   await expect(hostPage.getByRole('heading', { name: /Scores/i })).toBeVisible({ timeout: 8000 })
   await expect(hostPage.getByText('HostViewPlayer')).toBeVisible({ timeout: 5000 })
   await hostCtx.close()
   await playerCtx.close()
+})
+
+test('preview players appear on leaderboard when game starts with zero real players', async ({ page, request, createQuiz }) => {
+  const quiz = await createQuiz({ title: 'Preview Players Test' })
+  await request.post(`/api/quizzes/${quiz.id}/questions`, {
+    data: {
+      text: 'Preview question',
+      timeLimit: 3,
+      options: [
+        { text: 'A', isCorrect: true },
+        { text: 'B', isCorrect: false },
+        { text: 'C', isCorrect: false },
+        { text: 'D', isCorrect: false },
+      ],
+    },
+  })
+
+  await page.goto(`/host/${quiz.id}`)
+  await expect(page.getByText('Game Lobby')).toBeVisible({ timeout: 10000 })
+  // Start with zero players — preview players should be injected
+  await page.getByText('Start Game').click()
+
+  // Wait for question screen
+  await expect(page.getByText('Preview question')).toBeVisible({ timeout: 10000 })
+
+  // The player answer sidebar should list the 5 preview players
+  await expect(page.getByText('Alice')).toBeVisible({ timeout: 5000 })
+  await expect(page.getByText('Bob')).toBeVisible({ timeout: 3000 })
+
+  // Advance to scores
+  await page.getByText('Next').click()
+  await expect(page.getByRole('heading', { name: /Scores/i })).toBeVisible({ timeout: 8000 })
+
+  // All 5 preview players should appear on the leaderboard
+  for (const name of ['Alice', 'Bob', 'Carol', 'Dave', 'Eve']) {
+    await expect(page.getByText(name)).toBeVisible({ timeout: 5000 })
+  }
+})
+
+test('question progress panel: marks current and completed questions', async ({ page, request, createQuiz }) => {
+  const quiz = await createQuiz({ title: 'Progress Panel Test' })
+  // Add 2 questions
+  for (const text of ['Progress Q1', 'Progress Q2']) {
+    await request.post(`/api/quizzes/${quiz.id}/questions`, {
+      data: {
+        text,
+        timeLimit: 3,
+        options: [
+          { text: 'A', isCorrect: true },
+          { text: 'B', isCorrect: false },
+          { text: 'C', isCorrect: false },
+          { text: 'D', isCorrect: false },
+        ],
+      },
+    })
+  }
+
+  await page.goto(`/host/${quiz.id}`)
+  await expect(page.getByText('Game Lobby')).toBeVisible({ timeout: 10000 })
+  await page.getByText('Start Game').click()
+
+  // Q1 should be marked as current (▶) in the left panel
+  await expect(page.getByText('Progress Q1')).toBeVisible({ timeout: 10000 })
+  const leftPanel = page.locator('.hg-question-sidebar')
+  await expect(leftPanel).toBeVisible({ timeout: 5000 })
+  await expect(leftPanel.getByText('▶').first()).toBeVisible({ timeout: 3000 })
+
+  // Advance to scores then to Q2
+  await page.getByText('Next').click()
+  await expect(page.getByRole('heading', { name: /Scores/i })).toBeVisible({ timeout: 8000 })
+  await page.getByText('Next').click()
+
+  // Q1 should now show ✅ and Q2 should be current
+  await expect(page.getByText('Progress Q2')).toBeVisible({ timeout: 10000 })
+  await expect(leftPanel.getByText('✅').first()).toBeVisible({ timeout: 3000 })
 })
