@@ -309,8 +309,8 @@ export default function HostGame() {
         {/* ── Main body: full-width column, sidebar overlaid ── */}
         <div className="hg-main-body">
 
-          {/* Full-width: question text + image */}
-          <div style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
+          {/* Question text + image area — sidebar is bounded to this region only */}
+          <div style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, position: 'relative' }}>
 
             {/* Question text + optional image (centred, takes remaining height) */}
             <div style={{
@@ -349,88 +349,88 @@ export default function HostGame() {
               )}
             </div>
 
-            {/* 2×2 answer grid — taller buttons with bottom breathing room */}
-            <div style={{
-              flexShrink: 0,
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '0.6rem',
-              padding: '0 0 1rem',
-            }}>
-              {(currentQuestion.options || []).map((opt, i) => {
-                const isCorrect = questionEnded && i === currentQuestion.correctIndex
-                return (
-                  <div key={i} style={{
-                    background: BG_COLOURS[i],
-                    borderRadius: '12px',
-                    padding: '1rem 1.2rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.75rem',
-                    minHeight: '80px',
-                    border: isCorrect ? '3px solid #fff' : '3px solid transparent',
-                    boxShadow: isCorrect ? '0 0 16px rgba(255,255,255,0.25)' : 'none',
-                    opacity: questionEnded && !isCorrect ? 0.45 : 1,
-                    transition: 'opacity 0.4s ease',
+            {/* Right: player answer tracker — stays within question/image region */}
+            <div className="hg-player-sidebar">
+              {(() => {
+                const fakenames = fakePlayers.current.map(p => `${p.avatar} ${p.name}`)
+                const allPlayers = [...players, ...fakenames]
+                return <>
+                  <p style={{
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    borderBottom: '1px solid rgba(255,255,255,0.1)',
+                    paddingBottom: '0.5rem',
+                    marginBottom: '0.5rem',
+                    flexShrink: 0,
                   }}>
-                    <span style={{ fontSize: '1.6rem', flexShrink: 0, minWidth: '1.8rem', textAlign: 'center' }}>
-                      {ICONS[i]}
-                    </span>
-                    <span style={{ flex: 1, fontWeight: 700, fontSize: '1rem', lineHeight: 1.3 }}>
-                      {typeof opt === 'string' ? opt : opt.text}
-                    </span>
-                    {isCorrect && <span style={{ fontSize: '1.4rem', flexShrink: 0 }}>✓</span>}
+                    {answeredPlayers.size} / {allPlayers.length} answered
+                  </p>
+                  <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                    {allPlayers.length === 0
+                      ? <p style={{ color: '#888', fontSize: '0.8rem' }}>No players yet</p>
+                      : allPlayers.map((p, i) => {
+                          const done = answeredPlayers.has(p)
+                          return (
+                            <div key={i} style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              padding: '0.25rem 0.4rem',
+                              borderRadius: '6px',
+                              background: done ? 'rgba(38,137,12,0.2)' : 'transparent',
+                              fontSize: '0.82rem',
+                              transition: 'background 0.2s ease',
+                            }}>
+                              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {p}
+                              </span>
+                              <span style={{ marginLeft: '0.4rem', flexShrink: 0, fontSize: '0.9rem' }}>
+                                {done ? '✅' : '○'}
+                              </span>
+                            </div>
+                          )
+                        })
+                    }
                   </div>
-                )
-              })}
+                </>
+              })()}
             </div>
           </div>
 
-          {/* Right: player answer tracker */}
-          <div className="hg-player-sidebar">
-            {(() => {
-              const fakenames = fakePlayers.current.map(p => `${p.avatar} ${p.name}`)
-              const allPlayers = [...players, ...fakenames]
-              return <>
-                <p style={{
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  borderBottom: '1px solid rgba(255,255,255,0.1)',
-                  paddingBottom: '0.5rem',
-                  marginBottom: '0.5rem',
-                  flexShrink: 0,
+          {/* 2×2 answer grid — full width, below sidebar region */}
+          <div style={{
+            flexShrink: 0,
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '0.6rem',
+            padding: '0 0 1rem',
+          }}>
+            {(currentQuestion.options || []).map((opt, i) => {
+              const isCorrect = questionEnded && i === currentQuestion.correctIndex
+              return (
+                <div key={i} style={{
+                  background: BG_COLOURS[i],
+                  borderRadius: '12px',
+                  padding: '1rem 1.2rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.75rem',
+                  minHeight: '80px',
+                  border: isCorrect ? '3px solid #fff' : '3px solid transparent',
+                  boxShadow: isCorrect ? '0 0 16px rgba(255,255,255,0.25)' : 'none',
+                  opacity: questionEnded && !isCorrect ? 0.45 : 1,
+                  transition: 'opacity 0.4s ease',
                 }}>
-                  {answeredPlayers.size} / {allPlayers.length} answered
-                </p>
-                <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                  {allPlayers.length === 0
-                    ? <p style={{ color: '#888', fontSize: '0.8rem' }}>No players yet</p>
-                    : allPlayers.map((p, i) => {
-                        const done = answeredPlayers.has(p)
-                        return (
-                          <div key={i} style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            padding: '0.25rem 0.4rem',
-                            borderRadius: '6px',
-                            background: done ? 'rgba(38,137,12,0.2)' : 'transparent',
-                            fontSize: '0.82rem',
-                            transition: 'background 0.2s ease',
-                          }}>
-                            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {p}
-                            </span>
-                            <span style={{ marginLeft: '0.4rem', flexShrink: 0, fontSize: '0.9rem' }}>
-                              {done ? '✅' : '○'}
-                            </span>
-                          </div>
-                        )
-                      })
-                  }
+                  <span style={{ fontSize: '1.6rem', flexShrink: 0, minWidth: '1.8rem', textAlign: 'center' }}>
+                    {ICONS[i]}
+                  </span>
+                  <span style={{ flex: 1, fontWeight: 700, fontSize: '1rem', lineHeight: 1.3 }}>
+                    {typeof opt === 'string' ? opt : opt.text}
+                  </span>
+                  {isCorrect && <span style={{ fontSize: '1.4rem', flexShrink: 0 }}>✓</span>}
                 </div>
-              </>
-            })()}
+              )
+            })}
           </div>
         </div>
 
