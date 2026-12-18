@@ -52,6 +52,7 @@ function registerGameEvents(io) {
       if (!gamePin || !playerName) return;
       const db = getDb();
       const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
+      console.log(`[player_join] pin=${gamePin} name=${playerName} state=${game?.state || 'NOT FOUND'}`);
       if (!game) return socket.emit('error', { message: 'Game not found' });
       if (game.state !== 'waiting') return socket.emit('error', { message: 'Game already started' });
 

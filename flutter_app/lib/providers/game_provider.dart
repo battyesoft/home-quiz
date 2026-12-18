@@ -108,6 +108,9 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     // Connection error — go back to home with a message
     _socket!.on('error', (data) {
+      // Ignore errors arriving after game_ended — these are stale packets
+      // from the ended game's connection closing, not errors for a new join
+      if (phase == 'ended') return;
       final msg = (data is Map ? data['message'] : data?.toString()) ?? 'Connection failed';
       connectionError = msg;
       phase = 'home';
@@ -117,6 +120,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     });
 
     _socket!.on('connect_error', (_) {
+      if (phase == 'ended') return;
       connectionError = 'Could not connect to server';
       phase = 'home';
       _socket?.disconnect();
@@ -153,8 +157,9 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       }
       phase = 'ended';
       notifyListeners();
-      // Disconnect immediately so socket.io auto-reconnect doesn't try to
-      // re-emit player_join to the now-ended game on the next wake.
+      // Disconnect so auto-reconnect can't re-emit player_join to the ended game.
+      // Error handlers now guard against phase == 'ended' so stale error events
+      // from the closing connection won't bounce the user back to home.
       _socket?.disconnect();
       _socket = null;
     });
