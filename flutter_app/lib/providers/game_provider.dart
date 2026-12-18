@@ -12,10 +12,11 @@ typedef SocketClientFactory = SocketClient Function(
 
 class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   // ── State ────────────────────────────────────────────────────────────────
-  String phase = 'home'; // home | waiting | question | answered | result | leaderboard | ended
+  String phase = 'home'; // home | connecting | waiting | question | answered | result | leaderboard | ended
   String gamePin = '';
   String playerName = '';
   String selectedAvatar = '\uD83E\uDD81';
+  String connectionError = '';
   Map<String, dynamic> currentQuestion = {};
   Map<String, dynamic> lastAnswerResult = {};
   int myPoints = 0;
@@ -70,7 +71,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   void connect(String pin, String name, {String? serverUrl}) {
     gamePin = pin;
     playerName = name;
-    phase = 'waiting';
+    phase = 'connecting'; // Show connecting spinner — only 'waiting' after backend confirms
     notifyListeners();
 
     final url = serverUrl ?? kServerUrl;
@@ -87,6 +88,30 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
         'playerName': name,
         'playerAvatar': selectedAvatar,
       });
+    });
+
+    // Backend confirms the join — only now show "You're in!"
+    _socket!.on('joined', (_) {
+      phase = 'waiting';
+      notifyListeners();
+    });
+
+    // Connection error — go back to home with a message
+    _socket!.on('error', (data) {
+      final msg = (data is Map ? data['message'] : data?.toString()) ?? 'Connection failed';
+      connectionError = msg;
+      phase = 'home';
+      _socket?.disconnect();
+      _socket = null;
+      notifyListeners();
+    });
+
+    _socket!.on('connect_error', (_) {
+      connectionError = 'Could not connect to server';
+      phase = 'home';
+      _socket?.disconnect();
+      _socket = null;
+      notifyListeners();
     });
 
     _socket!.on('question', (data) {
