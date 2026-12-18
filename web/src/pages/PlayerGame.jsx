@@ -175,9 +175,9 @@ export default function PlayerGame() {
             {correct ? 'Correct!' : 'Wrong!'}
           </p>
           <p style={{ fontSize: '2rem', fontWeight: 900, color: '#864cbf', marginBottom: '0.3rem' }}>
-            +{answerResult.pointsEarned ?? 0} pts
+            +{answerResult.points ?? 0} pts
           </p>
-          <p style={{ color: '#aaa', fontSize: '0.9rem' }}>Total: {answerResult.totalScore ?? 0} points</p>
+          <p style={{ color: '#aaa', fontSize: '0.9rem' }}>Total: {answerResult.totalPoints ?? 0} points</p>
           <p style={{ color: '#888', marginTop: '1rem', fontSize: '0.85rem' }}>Waiting for next question…</p>
         </div>
       </div>
