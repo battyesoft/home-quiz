@@ -18,7 +18,6 @@ export default function HostGame() {
   const { quizId } = useParams()
   const navigate = useNavigate()
   const fakePlayers = useRef([])
-  const fakeAnswerTimeouts = useRef([])
 
   const [phase, setPhase]                   = useState('lobby')
   const [gamePin, setGamePin]               = useState(null)
@@ -108,23 +107,8 @@ export default function HostGame() {
       setAnswerCount(0)
       setAnsweredPlayers(new Set())
       setQuestionEnded(false)
-      // Clear any pending fake answers from the previous question
-      fakeAnswerTimeouts.current.forEach(clearTimeout)
-      fakeAnswerTimeouts.current = []
       clearInterval(timerRef.current)
       setTimeLeft(data.timeLimit ?? 20)
-      // Schedule fake player answers at random times within the question window
-      if (fakePlayers.current.length > 0) {
-        const windowMs = (data.timeLimit ?? 20) * 1000 * 0.85 // answer within 85% of time
-        fakePlayers.current.forEach(p => {
-          const delay = 800 + Math.random() * windowMs
-          const t = setTimeout(() => {
-            const displayName = `${p.avatar} ${p.name}`
-            setAnsweredPlayers(prev => new Set([...prev, displayName]))
-          }, delay)
-          fakeAnswerTimeouts.current.push(t)
-        })
-      }
       timerRef.current = setInterval(() => {
         setTimeLeft(t => {
           if (t <= 1) {
@@ -172,7 +156,6 @@ export default function HostGame() {
       socket.off('leaderboard',     onLeaderboard)
       socket.off('game_ended',      onGameEnded)
       clearInterval(timerRef.current)
-      fakeAnswerTimeouts.current.forEach(clearTimeout)
     }
   }, [gamePin])
 
