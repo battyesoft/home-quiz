@@ -19,4 +19,7 @@ class RealSocketClient implements SocketClient {
 
   @override
   void disconnect() => _socket.disconnect();
+
+  @override
+  bool get isConnected => _socket.connected;
 }

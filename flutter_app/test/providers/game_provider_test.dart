@@ -1,8 +1,15 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_quiz/providers/game_provider.dart';
 import '../mocks/mock_socket.dart';
 
 void main() {
+  // Ensure the Flutter widget binding is initialized so GameProvider can
+  // register its WidgetsBindingObserver in the constructor.
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+  });
+
   late FakeSocketClient fakeSocket;
   late GameProvider provider;
 
@@ -154,5 +161,43 @@ void main() {
     expect(data['gamePin'], equals('123456'));
     expect(data['questionIndex'], equals(1));
     expect(data['optionIndex'], equals(2));
+  });
+
+  // ── reconnect on lifecycle resume ────────────────────────────────────────
+
+  test('reconnectIfNeeded calls connect when socket is disconnected and in a game', () {
+    provider.connect('123456', 'Alice');
+
+    // Simulate connection dropping (connected was set true by FakeSocketClient.connect())
+    fakeSocket.connected = false;
+    final emitCountBefore = fakeSocket.allEmitted.length;
+
+    // Simulate app returning to foreground
+    provider.didChangeAppLifecycleState(AppLifecycleState.resumed);
+
+    // FakeSocketClient.connect() fires the 'connect' handler synchronously,
+    // which causes GameProvider to re-emit player_join.
+    expect(fakeSocket.connected, isTrue);
+    expect(fakeSocket.allEmitted.length, greaterThan(emitCountBefore));
+    final lastEmit = fakeSocket.allEmitted.last;
+    expect(lastEmit.key, equals('player_join'));
+    expect((lastEmit.value as Map)['gamePin'], equals('123456'));
+  });
+
+  test('reconnectIfNeeded does nothing when socket is already connected', () {
+    provider.connect('123456', 'Alice');
+    // fakeSocket.connected is true after connect()
+
+    final emitCountBefore = fakeSocket.allEmitted.length;
+    provider.didChangeAppLifecycleState(AppLifecycleState.resumed);
+
+    // No extra emit should fire because we're already connected
+    expect(fakeSocket.allEmitted.length, equals(emitCountBefore));
+  });
+
+  test('reconnectIfNeeded does nothing when phase is home', () {
+    // No connect() call → phase is 'home'
+    provider.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(fakeSocket.allEmitted, isEmpty);
   });
 }

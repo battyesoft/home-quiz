@@ -15,4 +15,7 @@ abstract class SocketClient {
 
   /// Close the connection.
   void disconnect();
+
+  /// True when the socket has an active connection to the server.
+  bool get isConnected;
 }
