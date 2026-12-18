@@ -1,10 +1,9 @@
 // Requires the backend running on port 3001 and the Vite dev server on 5173.
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures.js'
 
-/** Create a quiz with one question and start a game, returning { gamePin, quizId }. */
-async function createAndStartGame(browser, request, { playerName = 'HostViewPlayer' } = {}) {
-  const quizRes = await request.post('/api/quizzes', { data: { title: 'Host View Quiz' } })
-  const quiz = await quizRes.json()
+/** Create a quiz with one question and start a game. */
+async function createAndStartGame(browser, request, createQuiz, { playerName = 'HostViewPlayer' } = {}) {
+  const quiz = await createQuiz({ title: 'Host View Quiz' })
 
   await request.post(`/api/quizzes/${quiz.id}/questions`, {
     data: {
@@ -40,73 +39,39 @@ async function createAndStartGame(browser, request, { playerName = 'HostViewPlay
   return { hostPage, hostCtx, playerPage, playerCtx, gamePin, quizId: quiz.id }
 }
 
-test('host view shows question text after game starts', async ({ browser, request }) => {
-  const { hostPage, hostCtx, playerCtx } = await createAndStartGame(browser, request)
-
+test('host view shows question text after game starts', async ({ browser, request, createQuiz }) => {
+  const { hostPage, hostCtx, playerCtx } = await createAndStartGame(browser, request, createQuiz)
   await expect(hostPage.getByText('Host view test question')).toBeVisible({ timeout: 10000 })
-
   await hostCtx.close()
   await playerCtx.close()
 })
 
-test('host view shows correct answer highlighted (tick / border)', async ({
-  browser,
-  request,
-}) => {
-  const { hostPage, hostCtx, playerCtx } = await createAndStartGame(browser, request)
-
+test('host view shows correct answer highlighted (tick / border)', async ({ browser, request, createQuiz }) => {
+  const { hostPage, hostCtx, playerCtx } = await createAndStartGame(browser, request, createQuiz)
   await expect(hostPage.getByText('Host view test question')).toBeVisible({ timeout: 10000 })
-
-  // The correct option renders a ✓ checkmark in the host question view
   await expect(hostPage.getByText('✓')).toBeVisible({ timeout: 5000 })
-
   await hostCtx.close()
   await playerCtx.close()
 })
 
-test('host view shows answer count incrementing as players answer', async ({
-  browser,
-  request,
-}) => {
-  const { hostPage, hostCtx, playerPage, playerCtx } = await createAndStartGame(browser, request)
-
+test('host view shows answer count incrementing as players answer', async ({ browser, request, createQuiz }) => {
+  const { hostPage, hostCtx, playerPage, playerCtx } = await createAndStartGame(browser, request, createQuiz)
   await expect(hostPage.getByText('Host view test question')).toBeVisible({ timeout: 10000 })
-
-  // The host now shows answered count as "X / N answered" (not "Answers: X").
-  // The count appears in both the header and the sidebar, so use .first() to
-  // avoid a strict-mode violation.
   await expect(hostPage.getByText(/0\s*\/\s*1\s*answered/i).first()).toBeVisible({ timeout: 5000 })
-
-  // Player submits an answer
   await playerPage.locator('button').nth(0).click()
-
-  // Count should increment to 1
   await expect(hostPage.getByText(/1\s*\/\s*1\s*answered/i).first()).toBeVisible({ timeout: 8000 })
-
   await hostCtx.close()
   await playerCtx.close()
 })
 
-test('host sees leaderboard between questions when clicked', async ({
-  browser,
-  request,
-}) => {
-  const { hostPage, hostCtx, playerPage, playerCtx } = await createAndStartGame(browser, request)
-
+test('host sees leaderboard between questions when clicked', async ({ browser, request, createQuiz }) => {
+  const { hostPage, hostCtx, playerPage, playerCtx } = await createAndStartGame(browser, request, createQuiz)
   await expect(hostPage.getByText('Host view test question')).toBeVisible({ timeout: 10000 })
-
-  // Player answers so points are recorded
   await playerPage.locator('button').nth(0).click()
   await expect(playerPage.getByText('Answer submitted!')).toBeVisible({ timeout: 5000 })
-
-  // Host clicks "Show Scores →" (the redesigned button; "Show Leaderboard" was removed)
   await hostPage.getByRole('button', { name: /Show Scores/i }).click()
-
-  // After the first host_next_question press the backend emits a leaderboard event;
-  // the host transitions to the leaderboard phase, which shows a "📊 Scores" heading
   await expect(hostPage.getByRole('heading', { name: /Scores/i })).toBeVisible({ timeout: 8000 })
   await expect(hostPage.getByText('HostViewPlayer')).toBeVisible({ timeout: 5000 })
-
   await hostCtx.close()
   await playerCtx.close()
 })
