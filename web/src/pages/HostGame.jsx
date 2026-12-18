@@ -275,7 +275,7 @@ export default function HostGame() {
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'center',
+              justifyContent: currentQuestion.imageUrl ? 'flex-start' : 'center',
               textAlign: 'center',
               padding: '0.5rem',
               overflow: 'hidden',
@@ -285,8 +285,7 @@ export default function HostGame() {
                 fontWeight: 900,
                 lineHeight: 1.3,
                 margin: 0,
-                maxHeight: '45%',
-                overflow: 'hidden',
+                flexShrink: 0,
               }}>
                 {currentQuestion.text}
               </p>
@@ -295,8 +294,10 @@ export default function HostGame() {
                   src={currentQuestion.imageUrl}
                   alt=""
                   style={{
-                    maxWidth: '80%',
-                    maxHeight: '340px',
+                    flex: '1 1 0',
+                    minHeight: 0,
+                    width: '100%',
+                    maxWidth: '90%',
                     borderRadius: '12px',
                     objectFit: 'contain',
                     marginTop: '0.75rem',
