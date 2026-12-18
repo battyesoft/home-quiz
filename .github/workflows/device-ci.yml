@@ -1,8 +1,10 @@
 name: Device Integration Tests
 
+# This workflow requires a physical Android device or a specially configured emulator
+# with accessibility services enabled. Run it manually when you have a device connected
+# via USB to a self-hosted runner, or locally with: cd device-tests && npm test
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
   pull_request:
     branches: [main]
 
