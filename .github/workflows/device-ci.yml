@@ -73,20 +73,7 @@ jobs:
           avd-name: ci_device
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            # Wait for the emulator to be fully ready
-            adb wait-for-device
-            adb shell input keyevent 82  # wake screen
-            sleep 5
-
-            # Install the app
-            adb install -r flutter_app/build/app/outputs/flutter-apk/app-debug.apk
-
-            # Run device tests (skip S7: background/foreground is hardware-only)
-            cd device-tests
-            # S7 requires real Android power-management; skip in emulator
-            ADB_DEVICE=$(adb devices | grep '\tdevice' | head -1 | cut -f1) \
-              npx jest --testNamePattern="S[1-6]" --forceExit
+          script: adb wait-for-device && adb shell input keyevent 82 && sleep 5 && adb install -r flutter_app/build/app/outputs/flutter-apk/app-debug.apk && cd device-tests && ADB_DEVICE=$(adb devices | grep '\tdevice' | head -1 | cut -f1) npx jest --testNamePattern="S[1-6]" --forceExit
 
       # ── Upload logs on failure ────────────────────────────────────────────────
       - name: Upload backend logs on failure
