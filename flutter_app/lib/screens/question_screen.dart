@@ -33,6 +33,13 @@ class _QuestionScreenState extends State<QuestionScreen>
       vsync: this,
       duration: Duration(seconds: _timeLimit.toInt()),
     )..forward();
+
+    // Auto-submit as timed out when the timer reaches zero
+    _timerCtrl.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _submitAnswer(-1); // -1 = timed out
+      }
+    });
   }
 
   @override

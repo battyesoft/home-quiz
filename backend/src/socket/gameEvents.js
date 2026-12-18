@@ -106,6 +106,7 @@ function registerGameEvents(io) {
         .all(question.id);
       const chosenOption = options[optionIndex];
       const isCorrect = chosenOption ? chosenOption.is_correct === 1 : false;
+      const timedOut = optionIndex === -1;
 
       const points = isCorrect ? Math.max(0, Math.floor(1000 * (timeRemaining / timeLimit))) : 0;
 
@@ -121,6 +122,7 @@ function registerGameEvents(io) {
 
       socket.emit('answer_result', {
         correct: isCorrect,
+        timedOut,
         points,
         totalPoints: updatedPlayer.total_points,
       });
