@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
 import '../theme/kahoot_theme.dart';
+import 'leaderboard_screen.dart';
 import 'result_screen.dart';
 
 class AnsweredScreen extends StatelessWidget {
@@ -16,6 +17,15 @@ class AnsweredScreen extends StatelessWidget {
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const ResultScreen()),
+            );
+          });
+        } else if (provider.phase == 'leaderboard') {
+          // Edge case: leaderboard fires before answer_result arrives.
+          // Navigate directly so the player isn't stuck on the answered screen.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
             );
           });
         }

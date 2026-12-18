@@ -21,6 +21,14 @@ function registerGameEvents(io) {
       db.prepare('UPDATE games SET host_socket_id = ? WHERE pin = ?').run(socket.id, gamePin);
       socket.join(gamePin);
       socket.emit('host_joined', { gamePin, state: game.state });
+
+      // Send the current player list to the host immediately on join
+      const existingPlayers = db
+        .prepare('SELECT id, name FROM players WHERE game_id = ? ORDER BY rowid ASC')
+        .all(game.id);
+      if (existingPlayers.length > 0) {
+        socket.emit('player_joined', { players: existingPlayers });
+      }
     });
 
     // ------------------------------------------------------------------ //
@@ -120,6 +128,15 @@ function registerGameEvents(io) {
       db.prepare('UPDATE players SET total_points = total_points + ? WHERE id = ?').run(points, player.id);
 
       const updatedPlayer = db.prepare('SELECT total_points FROM players WHERE id = ?').get(player.id);
+
+      // Notify the host that this player has answered
+      const freshGame = db.prepare('SELECT host_socket_id FROM games WHERE pin = ?').get(gamePin);
+      if (freshGame && freshGame.host_socket_id) {
+        io.to(freshGame.host_socket_id).emit('player_answered', {
+          playerName: player.name,
+          questionIndex,
+        });
+      }
 
       socket.emit('answer_result', {
         correct: isCorrect,
