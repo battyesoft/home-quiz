@@ -127,15 +127,19 @@ Future<void> _pumpApp(WidgetTester tester) async {
 
   // Pop ALL routes above the initial route — covers WaitingScreen left by
   // a previous test AND any duplicate routes from Navigator reconciliation.
+  // Uses popUntil(isFirst) rather than a manual loop+canPop to avoid calling
+  // pop() while a previous pop's animation is still running (BubbleBackground
+  // prevents pumpAndSettle from settling, so the loop overshoots and can pop
+  // the initial HomeScreen route itself).
   final NavigatorState nav =
       tester.state(find.byType(Navigator).first);
-  while (nav.canPop()) {
-    nav.pop();
+  if (nav.canPop()) {
+    nav.popUntil((route) => route.isFirst);
     try {
       await tester.pumpAndSettle(
         const Duration(milliseconds: 50),
         EnginePhase.sendSemanticsUpdate,
-        const Duration(seconds: 1),
+        const Duration(seconds: 3),
       );
     } on FlutterError {
       // ignore: BubbleBackground loop
@@ -450,14 +454,6 @@ void main() {
       // from the game flow and gives _joinGameInUI a clean widget tree.
       await _pumpApp(tester);
 
-      // Wait for the HomeScreen join button — _pumpApp settles animations but
-      // async rendering (HTTP calls, setState after initState) can still delay
-      // the button's first frame in CI.
-      await _pumpUntil(
-        tester,
-        find.byKey(const Key('home-join-button')),
-        timeout: const Duration(seconds: 5),
-      );
       expect(find.byKey(const Key('home-join-button')), findsOneWidget);
 
       // ── Game 2 setup ─────────────────────────────────────────────────────
