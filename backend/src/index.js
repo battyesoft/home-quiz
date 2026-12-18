@@ -21,14 +21,14 @@ const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
-    origin: ['http://localhost:3000', 'http://localhost:5173'],
+    origin: true,  // allow all origins for local LAN play
     methods: ['GET', 'POST'],
   },
 });
 
 // Middleware
 app.use(cors({
-  origin: ['http://localhost:3000', 'http://localhost:5173'],
+  origin: true,  // allow all origins for local LAN play
 }));
 app.use(express.json());
 app.use('/uploads', express.static(UPLOADS_DIR));
