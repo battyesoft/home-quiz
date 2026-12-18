@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Coverage & test artifacts
+backend/coverage/
+backend/lcov.info
+web/test-results/
+web/playwright-report/
+
+# SQLite WAL / shared-memory files (safe to delete; regenerated on open)
+**/*.db-shm
+**/*.db-wal
+
+# Env files
+.env
+.env.local
+
+# Flutter build outputs
+flutter_app/build/
+flutter_app/.dart_tool/
+flutter_app/.flutter-plugins
+flutter_app/.flutter-plugins-dependencies
+
+# Misc
+milestone-research.md
