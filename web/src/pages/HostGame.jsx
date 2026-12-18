@@ -18,6 +18,7 @@ export default function HostGame() {
   const [answeredPlayers, setAnsweredPlayers] = useState(new Set())
   const [leaderboard, setLeaderboard]       = useState([])
   const [timeLeft, setTimeLeft]             = useState(0)
+  const [questionEnded, setQuestionEnded]   = useState(false)
   const [error, setError]                   = useState(null)
   const [lanIp, setLanIp]                   = useState(null)
   const timerRef = useRef(null)
@@ -59,11 +60,16 @@ export default function HostGame() {
       setCurrentQuestion(data)
       setAnswerCount(0)
       setAnsweredPlayers(new Set())
+      setQuestionEnded(false)
       clearInterval(timerRef.current)
       setTimeLeft(data.timeLimit ?? 20)
       timerRef.current = setInterval(() => {
         setTimeLeft(t => {
-          if (t <= 1) { clearInterval(timerRef.current); return 0 }
+          if (t <= 1) {
+            clearInterval(timerRef.current)
+            setQuestionEnded(true)
+            return 0
+          }
           return t - 1
         })
       }, 1000)
@@ -259,8 +265,8 @@ export default function HostGame() {
                   src={currentQuestion.imageUrl}
                   alt=""
                   style={{
-                    maxWidth: '55%',
-                    maxHeight: '220px',
+                    maxWidth: '80%',
+                    maxHeight: '340px',
                     borderRadius: '12px',
                     objectFit: 'contain',
                     marginTop: '0.75rem',
@@ -277,7 +283,7 @@ export default function HostGame() {
               gap: '0.6rem',
             }}>
               {(currentQuestion.options || []).map((opt, i) => {
-                const isCorrect = i === currentQuestion.correctIndex
+                const isCorrect = questionEnded && i === currentQuestion.correctIndex
                 return (
                   <div key={i} style={{
                     background: BG_COLOURS[i],
@@ -289,6 +295,8 @@ export default function HostGame() {
                     minHeight: '58px',
                     border: isCorrect ? '3px solid #fff' : '3px solid transparent',
                     boxShadow: isCorrect ? '0 0 16px rgba(255,255,255,0.25)' : 'none',
+                    opacity: questionEnded && !isCorrect ? 0.45 : 1,
+                    transition: 'opacity 0.4s ease',
                   }}>
                     <span style={{ fontSize: '1.4rem', flexShrink: 0, minWidth: '1.6rem', textAlign: 'center' }}>
                       {ICONS[i]}
