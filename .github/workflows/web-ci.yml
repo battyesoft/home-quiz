@@ -27,6 +27,11 @@ jobs:
       # Install web deps and Playwright browsers
       - run: cd web && npm ci
       - run: cd web && npx playwright install chromium --with-deps
+      # Set socket URL to bypass Vite proxy — the Vite dev-server proxy can
+      # time out long-poll GET requests (socket.io's polling transport), causing
+      # the player socket to reconnect and lose room membership. By connecting
+      # directly to port 3001, we bypass the proxy entirely in CI.
+      - run: echo "VITE_SOCKET_URL=http://localhost:3001" > web/.env.local
       # Run all Playwright tests serially (--workers=1) — the backend is a
       # shared in-memory SQLite instance, so parallel test workers cause race
       # conditions on player/game socket state.
