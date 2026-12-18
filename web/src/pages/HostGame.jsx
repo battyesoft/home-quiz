@@ -388,43 +388,49 @@ export default function HostGame() {
 
           {/* Right: player answer tracker */}
           <div className="hg-player-sidebar">
-            <p style={{
-              fontWeight: 700,
-              fontSize: '0.85rem',
-              borderBottom: '1px solid rgba(255,255,255,0.1)',
-              paddingBottom: '0.5rem',
-              marginBottom: '0.5rem',
-              flexShrink: 0,
-            }}>
-              {answeredPlayers.size} / {players.length} answered
-            </p>
-            <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-              {players.length === 0
-                ? <p style={{ color: '#888', fontSize: '0.8rem' }}>No players yet</p>
-                : players.map((p, i) => {
-                    const done = answeredPlayers.has(p)
-                    return (
-                      <div key={i} style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '0.25rem 0.4rem',
-                        borderRadius: '6px',
-                        background: done ? 'rgba(38,137,12,0.2)' : 'transparent',
-                        fontSize: '0.82rem',
-                        transition: 'background 0.2s ease',
-                      }}>
-                        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {p}
-                        </span>
-                        <span style={{ marginLeft: '0.4rem', flexShrink: 0, fontSize: '0.9rem' }}>
-                          {done ? '✅' : '○'}
-                        </span>
-                      </div>
-                    )
-                  })
-              }
-            </div>
+            {(() => {
+              const fakenames = fakePlayers.current.map(p => `${p.avatar} ${p.name}`)
+              const allPlayers = [...players, ...fakenames]
+              return <>
+                <p style={{
+                  fontWeight: 700,
+                  fontSize: '0.85rem',
+                  borderBottom: '1px solid rgba(255,255,255,0.1)',
+                  paddingBottom: '0.5rem',
+                  marginBottom: '0.5rem',
+                  flexShrink: 0,
+                }}>
+                  {answeredPlayers.size} / {allPlayers.length} answered
+                </p>
+                <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                  {allPlayers.length === 0
+                    ? <p style={{ color: '#888', fontSize: '0.8rem' }}>No players yet</p>
+                    : allPlayers.map((p, i) => {
+                        const done = answeredPlayers.has(p)
+                        return (
+                          <div key={i} style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            padding: '0.25rem 0.4rem',
+                            borderRadius: '6px',
+                            background: done ? 'rgba(38,137,12,0.2)' : 'transparent',
+                            fontSize: '0.82rem',
+                            transition: 'background 0.2s ease',
+                          }}>
+                            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {p}
+                            </span>
+                            <span style={{ marginLeft: '0.4rem', flexShrink: 0, fontSize: '0.9rem' }}>
+                              {done ? '✅' : '○'}
+                            </span>
+                          </div>
+                        )
+                      })
+                  }
+                </div>
+              </>
+            })()}
           </div>
         </div>
 
