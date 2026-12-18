@@ -90,6 +90,25 @@ export default function QuizEditor() {
     setActiveIdx(newIdx)
   }
 
+  const cloneQuestion = (idx) => {
+    const src = questions[idx]
+    const cloned = {
+      text: src.text,
+      imageUrl: src.imageUrl,
+      videoUrl: src.videoUrl,
+      timeLimit: src.timeLimit,
+      options: [...src.options],
+      correctIndex: src.correctIndex,
+    }
+    const newIdx = idx + 1
+    setQuestions(qs => {
+      const updated = [...qs]
+      updated.splice(newIdx, 0, cloned)
+      return updated
+    })
+    setActiveIdx(newIdx)
+  }
+
   const handleImageUpload = async (file) => {
     if (!savedId) {
       setError('Save the quiz title first before uploading images.')
@@ -216,6 +235,14 @@ export default function QuizEditor() {
                   ))}
                 </div>
               </div>
+              <button
+                className="kq-sidebar-clone-btn"
+                onClick={e => { e.stopPropagation(); cloneQuestion(i) }}
+                title="Clone question"
+                aria-label="Clone question"
+              >
+                ⧉
+              </button>
             </button>
           ))}
         </div>
