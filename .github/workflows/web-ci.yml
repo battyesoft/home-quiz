@@ -4,10 +4,34 @@ on:
     branches: [feature/web, main]
 jobs:
   build:
+    name: Web build check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - run: cd web && npm ci && npm run build
+
+  playwright:
+    name: Playwright e2e tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Install backend deps and start the backend server in the background
+      - run: cd backend && npm ci
+      - run: cd backend && node src/index.js &
+      # Install web deps and Playwright browsers
+      - run: cd web && npm ci
+      - run: cd web && npx playwright install chromium --with-deps
+      # Run all Playwright tests (webServer in playwright.config.js starts Vite dev server)
+      - run: cd web && npx playwright test --reporter=line
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report/
+          retention-days: 7
