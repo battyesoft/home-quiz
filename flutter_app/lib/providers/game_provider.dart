@@ -103,7 +103,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     newSocket.on('joined', (_) {
       if (!identical(_socket, newSocket)) return;
       phase = 'waiting';
-      notifyListeners();
+      _notifyIfAlive();
     });
 
     // Connection error — go back to home with a message
@@ -115,7 +115,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       phase = 'home';
       _socket?.disconnect();
       _socket = null;
-      notifyListeners();
+      _notifyIfAlive();
     });
 
     newSocket.on('connect_error', (_) {
@@ -125,14 +125,14 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       phase = 'home';
       _socket?.disconnect();
       _socket = null;
-      notifyListeners();
+      _notifyIfAlive();
     });
 
     newSocket.on('question', (data) {
       if (!identical(_socket, newSocket)) return;
       currentQuestion = Map<String, dynamic>.from(data as Map);
       phase = 'question';
-      notifyListeners();
+      _notifyIfAlive();
     });
 
     newSocket.on('answer_result', (data) {
@@ -141,7 +141,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       final points = lastAnswerResult['points'] ?? 0;
       myPoints += (points as num).toInt();
       phase = 'result';
-      notifyListeners();
+      _notifyIfAlive();
     });
 
     newSocket.on('leaderboard', (data) {
@@ -149,7 +149,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       final map = data as Map;
       leaderboard = List<dynamic>.from(map['leaderboard'] as List? ?? []);
       phase = 'leaderboard';
-      notifyListeners();
+      _notifyIfAlive();
     });
 
     newSocket.on('game_ended', (data) {
@@ -158,7 +158,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
         leaderboard = List<dynamic>.from(data['leaderboard'] as List);
       }
       phase = 'ended';
-      notifyListeners();
+      _notifyIfAlive();
       _socket?.disconnect();
       _socket = null;
     });
@@ -223,8 +223,22 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _socket?.disconnect();
+    _socket = null;
     super.dispose();
+  }
+
+  // Tracks whether this provider instance has been disposed.  Socket event
+  // callbacks capture [this] and may fire after dispose() (e.g. when the
+  // Provider package disposes the old value via addPostFrameCallback while a
+  // reconnect or delayed packet is in-flight).  Checking this flag prevents
+  // the assert inside notifyListeners() from throwing.
+  bool _isDisposed = false;
+
+  // Safe wrapper — skips notifyListeners if the provider is already disposed.
+  void _notifyIfAlive() {
+    if (!_isDisposed) notifyListeners();
   }
 }

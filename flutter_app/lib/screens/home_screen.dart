@@ -138,6 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     controller: _nameController,
                     hint: 'Your nickname',
                     icon: Icons.person_outline,
+                    fieldKey: const Key('home-name-field'),
                   ),
                   const SizedBox(height: 12),
                   // PIN field (larger font)
@@ -149,12 +150,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     fontSize: 26,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 4,
+                    fieldKey: const Key('home-pin-field'),
                   ),
                   const SizedBox(height: 24),
                   // Scan QR Code button (white bg, blue text)
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
+                      key: const Key('home-scan-button'),
                       onPressed: _scanQR,
                       icon: const Icon(
                         Icons.qr_code_scanner,
@@ -186,6 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
+                      key: const Key('home-join-button'),
                       onPressed: _joinGame,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: KahootColors.primaryBlue,
@@ -303,6 +307,7 @@ class _RoundedField extends StatelessWidget {
   final double fontSize;
   final FontWeight fontWeight;
   final double letterSpacing;
+  final Key? fieldKey;
 
   const _RoundedField({
     required this.controller,
@@ -312,6 +317,7 @@ class _RoundedField extends StatelessWidget {
     this.fontSize = 16,
     this.fontWeight = FontWeight.normal,
     this.letterSpacing = 0,
+    this.fieldKey,
   });
 
   @override
@@ -329,6 +335,7 @@ class _RoundedField extends StatelessWidget {
         ],
       ),
       child: TextField(
+        key: fieldKey,
         controller: controller,
         keyboardType: keyboardType,
         style: TextStyle(
