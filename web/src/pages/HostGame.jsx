@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { socket } from '../socket'
+import { startDemoPlayers } from '../demoPlayers'
 
 const BG_COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
 const ICONS      = ['▲', '◆', '●', '■']
 
 export default function HostGame() {
   const { quizId } = useParams()
+  const [searchParams] = useSearchParams()
+  const isDemo = searchParams.get('demo') === 'true'
   const navigate = useNavigate()
+  const demoCleanupRef = useRef(null)
 
   const [phase, setPhase]                   = useState('lobby')
   const [gamePin, setGamePin]               = useState(null)
@@ -73,6 +77,19 @@ export default function HostGame() {
 
     reconnectOrCreate()
   }, [quizId])
+
+  // In demo mode: once we have a game PIN, connect 5 simulated players
+  useEffect(() => {
+    if (!isDemo || !gamePin) return;
+    // Small delay so the host socket has time to join the room first
+    const t = setTimeout(() => {
+      demoCleanupRef.current = startDemoPlayers(gamePin);
+    }, 800);
+    return () => {
+      clearTimeout(t);
+      demoCleanupRef.current?.();
+    };
+  }, [isDemo, gamePin])
 
   // Socket listeners
   useEffect(() => {
@@ -168,7 +185,10 @@ export default function HostGame() {
 
   if (phase === 'lobby') return (
     <div className="page" style={{ textAlign: 'center' }}>
-      <h1 className="page-title">Game Lobby</h1>
+      <h1 className="page-title">
+        {isDemo && <span style={{ background: '#d89e00', color: '#fff', borderRadius: '8px', padding: '0.2rem 0.7rem', fontSize: '0.75rem', fontWeight: 700, marginRight: '0.6rem', verticalAlign: 'middle' }}>DEMO</span>}
+        Game Lobby
+      </h1>
       <div style={{ background: '#864cbf', borderRadius: '16px', padding: '1.5rem 2rem', display: 'inline-block', marginBottom: '1.5rem' }}>
         <p style={{ fontSize: '1rem', fontWeight: 600, opacity: 0.8 }}>Game PIN</p>
         <p style={{ fontSize: '4rem', fontWeight: 900, letterSpacing: '0.15em' }}>{gamePin}</p>
@@ -203,9 +223,9 @@ export default function HostGame() {
 
       <button className="btn btn-success" style={{ fontSize: '1.2rem', padding: '0.8rem 2.5rem' }}
         onClick={startGame}>
-        Start Game →
+        {isDemo ? 'Start Demo →' : 'Start Game →'}
       </button>
-      {players.length === 0 && (
+      {players.length === 0 && !isDemo && (
         <p style={{ color: '#aaa', marginTop: '0.5rem', fontSize: '0.85rem' }}>No players yet — you can still start to preview the game</p>
       )}
       <button
