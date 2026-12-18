@@ -28,6 +28,13 @@ class _WaitingScreenState extends State<WaitingScreen>
   @override
   void dispose() {
     _dotCtrl.dispose();
+    // Disconnect the socket when the user navigates back from the lobby.
+    // Don't disconnect if we're transitioning into the game (phase = 'question'
+    // etc.) — only if we're still in the pre-game waiting/connecting state.
+    final provider = context.read<GameProvider>();
+    if (provider.phase == 'waiting' || provider.phase == 'connecting') {
+      provider.disconnect();
+    }
     super.dispose();
   }
 
