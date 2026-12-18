@@ -156,10 +156,10 @@ packages:
     dependency: "direct main"
     description:
       name: mobile_scanner
-      sha256: d234581c090526676fd8fab4ada92f35c6746e3fb4f05a399665d75a399fb760
+      sha256: "6bd92deb23694c548139892cd061c5099898dbadfc95a507f69860317a71a6c6"
       url: "https://pub.dev"
     source: hosted
-    version: "5.2.3"
+    version: "7.5.1"
   nested:
     dependency: transitive
     description:
@@ -287,4 +287,4 @@ packages:
     version: "1.1.1"
 sdks:
   dart: ">=3.12.2 <4.0.0"
-  flutter: ">=3.22.0"
+  flutter: ">=3.29.0"

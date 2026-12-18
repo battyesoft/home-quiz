@@ -32,6 +32,14 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    packaging {
+        jniLibs {
+            // Required for 16 KB page alignment on Android 15+
+            // AGP will zip-align .so files to 16384-byte boundaries in the APK
+            useLegacyPackaging = false
+        }
+    }
 }
 
 kotlin {
