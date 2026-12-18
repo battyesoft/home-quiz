@@ -28,6 +28,8 @@ export default function HostGame() {
   const [leaderboard, setLeaderboard]       = useState([])
   const [timeLeft, setTimeLeft]             = useState(0)
   const [questionEnded, setQuestionEnded]   = useState(false)
+  const [completedQuestions, setCompletedQuestions] = useState(new Set())
+  const [totalQuestions, setTotalQuestions] = useState(0)
   const [error, setError]                   = useState(null)
   const [lanIp, setLanIp]                   = useState(null)
   const timerRef = useRef(null)
@@ -107,6 +109,7 @@ export default function HostGame() {
       setAnswerCount(0)
       setAnsweredPlayers(new Set())
       setQuestionEnded(false)
+      if (data.totalQuestions) setTotalQuestions(data.totalQuestions)
       clearInterval(timerRef.current)
       setTimeLeft(data.timeLimit ?? 20)
       timerRef.current = setInterval(() => {
@@ -124,14 +127,21 @@ export default function HostGame() {
     const onPlayerAnswered = ({ playerName }) => {
       setAnsweredPlayers(prev => new Set([...prev, playerName]))
     }
-    const onLeaderboard = ({ leaderboard: lb }) => {
+    const onLeaderboard = ({ leaderboard: lb, questionIndex }) => {
       clearInterval(timerRef.current)
+      if (questionIndex != null) setCompletedQuestions(prev => new Set([...prev, questionIndex]))
       const combined = [...(lb || []), ...fakePlayers.current].sort((a, b) => b.score - a.score)
       setLeaderboard(combined)
       setPhase('leaderboard')
     }
     const onGameEnded = ({ leaderboard: lb }) => {
       clearInterval(timerRef.current)
+      // Mark all questions complete on game end
+      setCompletedQuestions(prev => {
+        const all = new Set(prev)
+        for (let i = 0; i < totalQuestions; i++) all.add(i)
+        return all
+      })
       const combined = [...(lb || []), ...fakePlayers.current].sort((a, b) => b.score - a.score)
       setLeaderboard(combined)
       setPhase('ended')
@@ -349,9 +359,46 @@ export default function HostGame() {
               )}
             </div>
 
+            {/* Left: question progress panel */}
+            <div className="hg-question-sidebar">
+              <p style={{
+                fontWeight: 700,
+                fontSize: '0.85rem',
+                borderBottom: '1px solid rgba(255,255,255,0.1)',
+                paddingBottom: '0.5rem',
+                marginBottom: '0.5rem',
+                flexShrink: 0,
+              }}>
+                Questions
+              </p>
+              <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                {Array.from({ length: totalQuestions || (currentQuestion?.totalQuestions ?? 1) }, (_, i) => {
+                  const isCurrent  = i === currentQuestion?.questionIndex
+                  const isDone     = completedQuestions.has(i)
+                  return (
+                    <div key={i} style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '0.25rem 0.4rem',
+                      borderRadius: '6px',
+                      background: isCurrent ? 'rgba(134,76,191,0.3)' : 'transparent',
+                      fontSize: '0.82rem',
+                      fontWeight: isCurrent ? 700 : 400,
+                      border: isCurrent ? '1px solid rgba(134,76,191,0.6)' : '1px solid transparent',
+                    }}>
+                      <span>Q{i + 1}</span>
+                      <span style={{ fontSize: '0.9rem' }}>
+                        {isDone ? '✅' : isCurrent ? '▶' : '○'}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
             {/* Right: player answer tracker — stays within question/image region */}
-            <div className="hg-player-sidebar">
-              {(() => {
+            <div className="hg-player-sidebar">              {(() => {
                 const fakenames = fakePlayers.current.map(p => `${p.avatar} ${p.name}`)
                 const allPlayers = [...players, ...fakenames]
                 return <>
