@@ -403,7 +403,7 @@ export default function HostGame() {
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
             gap: '0.6rem',
-            padding: '0 0 1rem',
+            padding: '0.75rem 0 1rem',
           }}>
             {(currentQuestion.options || []).map((opt, i) => {
               const isCorrect = questionEnded && i === currentQuestion.correctIndex
