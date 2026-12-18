@@ -57,8 +57,7 @@ test('host view shows correct answer highlighted (tick / border)', async ({
 
   await expect(hostPage.getByText('Host view test question')).toBeVisible({ timeout: 10000 })
 
-  // The correct option should have a checkmark (✓) rendered by HostGame.jsx
-  // when correctIndex is included in the question event (fixed in this PR)
+  // The correct option renders a ✓ checkmark in the host question view
   await expect(hostPage.getByText('✓')).toBeVisible({ timeout: 5000 })
 
   await hostCtx.close()
@@ -73,14 +72,16 @@ test('host view shows answer count incrementing as players answer', async ({
 
   await expect(hostPage.getByText('Host view test question')).toBeVisible({ timeout: 10000 })
 
-  // Initial count is 0
-  await expect(hostPage.getByText(/Answers:\s*0/i)).toBeVisible({ timeout: 5000 })
+  // The host now shows answered count as "X / N answered" (not "Answers: X").
+  // The count appears in both the header and the sidebar, so use .first() to
+  // avoid a strict-mode violation.
+  await expect(hostPage.getByText(/0\s*\/\s*1\s*answered/i).first()).toBeVisible({ timeout: 5000 })
 
   // Player submits an answer
   await playerPage.locator('button').nth(0).click()
 
   // Count should increment to 1
-  await expect(hostPage.getByText(/Answers:\s*1/i)).toBeVisible({ timeout: 8000 })
+  await expect(hostPage.getByText(/1\s*\/\s*1\s*answered/i).first()).toBeVisible({ timeout: 8000 })
 
   await hostCtx.close()
   await playerCtx.close()
@@ -98,10 +99,12 @@ test('host sees leaderboard between questions when clicked', async ({
   await playerPage.locator('button').nth(0).click()
   await expect(playerPage.getByText('Answer submitted!')).toBeVisible({ timeout: 5000 })
 
-  // Host clicks "Show Leaderboard"
-  await hostPage.getByRole('button', { name: /Show Leaderboard/i }).click()
+  // Host clicks "Show Scores →" (the redesigned button; "Show Leaderboard" was removed)
+  await hostPage.getByRole('button', { name: /Show Scores/i }).click()
 
-  await expect(hostPage.getByText(/Leaderboard/i)).toBeVisible({ timeout: 8000 })
+  // After the first host_next_question press the backend emits a leaderboard event;
+  // the host transitions to the leaderboard phase, which shows a "📊 Scores" heading
+  await expect(hostPage.getByRole('heading', { name: /Scores/i })).toBeVisible({ timeout: 8000 })
   await expect(hostPage.getByText('HostViewPlayer')).toBeVisible({ timeout: 5000 })
 
   await hostCtx.close()

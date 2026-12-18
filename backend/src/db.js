@@ -72,6 +72,12 @@ function initSchema(db) {
       answered_at    TEXT    DEFAULT (datetime('now'))
     );
   `);
+
+  // Migration: add avatar column if the DB was created before the avatar feature.
+  // ALTER TABLE ADD COLUMN fails when the column already exists, so we swallow that.
+  try {
+    db.exec("ALTER TABLE players ADD COLUMN avatar TEXT DEFAULT '\uD83E\uDD81'");
+  } catch (_) { /* column already present */ }
 }
 
 module.exports = { getDb };

@@ -1,2 +1,10 @@
 import { io } from 'socket.io-client';
-export const socket = io(import.meta.env.VITE_SOCKET_URL ?? '');
+
+// Use HTTP long-polling only so the connection is stable through the Vite
+// dev-server proxy.  The WebSocket upgrade path causes the proxy to drop
+// connections when multiple browser contexts are open simultaneously (a common
+// pattern in Playwright E2E tests), which prevents socket room membership from
+// persisting across reconnects.  Polling is fast enough for local dev.
+export const socket = io(import.meta.env.VITE_SOCKET_URL ?? '', {
+  transports: ['polling'],
+});

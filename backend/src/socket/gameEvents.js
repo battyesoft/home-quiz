@@ -41,6 +41,19 @@ function registerGameEvents(io) {
       if (!game) return socket.emit('error', { message: 'Game not found' });
       if (game.state !== 'waiting') return socket.emit('error', { message: 'Game already started' });
 
+      // Handle reconnect / duplicate join: if the player name already exists in this
+      // game just update their socket_id and confirm without adding a new entry.
+      const existing = db
+        .prepare('SELECT id FROM players WHERE game_id = ? AND name = ?')
+        .get(game.id, playerName);
+
+      if (existing) {
+        db.prepare('UPDATE players SET socket_id = ? WHERE id = ?').run(socket.id, existing.id);
+        socket.join(gamePin);
+        socket.emit('joined', { playerId: existing.id, gamePin, playerName });
+        return;
+      }
+
       const avatar = playerAvatar || '\uD83E\uDD81';
       const playerId = uuidv4();
       db.prepare(

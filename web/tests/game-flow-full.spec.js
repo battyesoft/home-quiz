@@ -67,8 +67,13 @@ test('full game: host starts, player answers, leaderboard shown', async ({
   // ── 8. Player sees result card ────────────────────────────────────────────
   await expect(playerPage.getByText(/Correct!/i)).toBeVisible({ timeout: 8000 })
 
-  // ── 9. Host advances (1 question → game ends) ────────────────────────────
-  await hostPage.getByRole('button', { name: /Next Question/i }).click()
+  // ── 9. Host advances using the redesigned two-step flow ──────────────────
+  // Step 1: "Show Scores →" triggers the first host_next_question which emits
+  //         a leaderboard event (host transitions to leaderboard phase)
+  await hostPage.getByRole('button', { name: /Show Scores/i }).click()
+  // Step 2: Wait for "End Game →" to appear, then click it to end the game
+  await expect(hostPage.getByRole('button', { name: /End Game/i })).toBeVisible({ timeout: 8000 })
+  await hostPage.getByRole('button', { name: /End Game/i }).click()
 
   // ── 10. Final leaderboard / game ended shown on both sides ───────────────
   await expect(hostPage.getByText(/Final Results/i)).toBeVisible({ timeout: 10000 })
