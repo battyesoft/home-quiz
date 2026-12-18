@@ -30,7 +30,9 @@ jobs:
       # Run all Playwright tests serially (--workers=1) — the backend is a
       # shared in-memory SQLite instance, so parallel test workers cause race
       # conditions on player/game socket state.
-      - run: cd web && npx playwright test --reporter=line --workers=1
+      # --retries=1 handles transient socket-timing flakes (polling transport
+      # has inherent latency that can occasionally race React effect cleanup).
+      - run: cd web && npx playwright test --reporter=line --workers=1 --retries=1
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

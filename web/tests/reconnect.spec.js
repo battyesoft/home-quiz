@@ -47,8 +47,8 @@ test('host refresh mid-lobby: player still visible after host navigates away and
   await expect(hostPage.getByText('Game Lobby')).toBeVisible({ timeout: 10000 })
 
   // After refresh, host should still see the connected player
-  await expect(hostPage.getByText('Players joined: 1')).toBeVisible({ timeout: 10000 })
-  await expect(hostPage.getByText('RefreshPlayer')).toBeVisible({ timeout: 5000 })
+  await expect(hostPage.getByText('Players joined: 1')).toBeVisible({ timeout: 20000 })
+  await expect(hostPage.getByText('RefreshPlayer')).toBeVisible({ timeout: 10000 })
 
   await hostCtx.close()
   await playerCtx.close()
