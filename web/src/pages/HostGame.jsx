@@ -265,7 +265,7 @@ export default function HostGame() {
               onClick={nextQuestion}
               style={{ fontSize: '0.95rem', padding: '0.5rem 1.3rem' }}
             >
-              {isLastQ ? 'Show Scores →' : 'Show Scores & Next →'}
+              {isLastQ ? 'Next →' : 'Next →'}
             </button>
           </div>
 
@@ -420,11 +420,28 @@ export default function HostGame() {
         display: 'flex',
         flexDirection: 'column',
       }}>
-        {/* Header */}
-        <div style={{ padding: '1.5rem 1.5rem 0.75rem', textAlign: 'center', flexShrink: 0 }}>
+        {/* Header — title left, Next button top right to match question screen */}
+        <div style={{ padding: '1rem 1.5rem 0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <h1 style={{ fontSize: '2.2rem', fontWeight: 900, margin: 0 }}>
             {phase === 'ended' ? '🏆 Final Results' : '📊 Scores'}
           </h1>
+          {phase === 'leaderboard' ? (
+            <button
+              className="btn btn-primary"
+              onClick={nextQuestion}
+              style={{ fontSize: '0.95rem', padding: '0.5rem 1.3rem' }}
+            >
+              Next →
+            </button>
+          ) : (
+            <button
+              className="btn btn-secondary"
+              onClick={() => { sessionStorage.removeItem(`homeQuizGamePin_${quizId}`); navigate('/') }}
+              style={{ fontSize: '0.95rem', padding: '0.5rem 1.3rem' }}
+            >
+              Back to Home
+            </button>
+          )}
         </div>
 
         {/* Leaderboard list */}
@@ -476,26 +493,6 @@ export default function HostGame() {
           )}
         </div>
 
-        {/* Bottom button */}
-        <div style={{ flexShrink: 0, padding: '1rem 1.5rem', display: 'flex', justifyContent: 'flex-end' }}>
-          {phase === 'leaderboard' ? (
-            <button
-              className="btn btn-primary"
-              onClick={nextQuestion}
-              style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}
-            >
-              {isLastQ ? 'End Game →' : 'Next Question →'}
-            </button>
-          ) : (
-            <button
-              className="btn btn-secondary"
-              onClick={() => { sessionStorage.removeItem(`homeQuizGamePin_${quizId}`); navigate('/') }}
-              style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}
-            >
-              Back to Home
-            </button>
-          )}
-        </div>
       </div>
     )
   }
