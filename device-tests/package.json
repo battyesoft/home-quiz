@@ -1,0 +1,16 @@
+{
+  "name": "device-tests",
+  "version": "1.0.0",
+  "description": "Device integration tests — require a connected Android device via ADB and Docker running locally. NOT run in CI.",
+  "type": "commonjs",
+  "scripts": {
+    "test": "jest --forceExit --testTimeout=30000",
+    "test:verbose": "jest --forceExit --testTimeout=30000 --verbose"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.8.1"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  }
+}
