@@ -800,6 +800,25 @@ label {
   color: #fff;
 }
 
+.kq-quiz-btn--delete {
+  background: none;
+  border: 1.5px solid #e21b3c44;
+  color: #e21b3c;
+  padding: 0.3rem 0.5rem;
+  font-size: 1rem;
+  min-width: 36px;
+  flex-shrink: 0;
+}
+.kq-quiz-btn--delete:hover:not(:disabled) {
+  background: #e21b3c;
+  border-color: #e21b3c;
+  color: #fff;
+}
+.kq-quiz-btn--delete:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Empty state card */
 .kq-home-empty {
   background: #fff;

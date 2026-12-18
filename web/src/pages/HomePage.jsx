@@ -25,6 +25,7 @@ export default function HomePage() {
   const [quizzes, setQuizzes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [deletingId, setDeletingId] = useState(null)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -33,6 +34,19 @@ export default function HomePage() {
       .then(data => { setQuizzes(data); setLoading(false) })
       .catch(() => { setError('Could not load quizzes (is the backend running?)'); setLoading(false) })
   }, [])
+
+  const handleDelete = async (quiz) => {
+    if (!window.confirm(`Delete "${quiz.title}"? This cannot be undone.`)) return
+    setDeletingId(quiz.id)
+    try {
+      await fetch(`/api/quizzes/${quiz.id}`, { method: 'DELETE' })
+      setQuizzes(qs => qs.filter(q => q.id !== quiz.id))
+    } catch {
+      setError('Delete failed — please try again.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   return (
     <div className="kq-editor kq-home">
@@ -130,6 +144,14 @@ export default function HomePage() {
                       onClick={() => navigate(`/host/${quiz.id}`)}
                     >
                       Host
+                    </button>
+                    <button
+                      className="kq-quiz-btn kq-quiz-btn--delete"
+                      onClick={() => handleDelete(quiz)}
+                      disabled={deletingId === quiz.id}
+                      title="Delete quiz"
+                    >
+                      {deletingId === quiz.id ? '…' : '🗑'}
                     </button>
                   </div>
                 </div>
