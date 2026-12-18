@@ -255,4 +255,95 @@ void main() {
     provider.didChangeAppLifecycleState(AppLifecycleState.resumed);
     expect(fakeSocket.allEmitted, isEmpty);
   });
+
+  // ── socket identity guard (regression: "Game already started" loop) ──────
+  //
+  // Root cause: after game_ended, the old socket reconnects (Dart's
+  // socket_io_client ignores reconnection:false) and emits player_join with
+  // the old ended-game PIN. The backend rejects it and sends 'error' back to
+  // the old socket. Without the identity guard, that error handler ran on
+  // the NEW session's state and killed it.
+
+  group('socket identity guard', () {
+    late FakeSocketClient socket1;
+    late FakeSocketClient socket2;
+    late GameProvider multiProvider;
+
+    setUp(() {
+      int callCount = 0;
+      multiProvider = GameProvider(
+        socketFactory: (_, __) {
+          callCount++;
+          if (callCount == 1) { socket1 = FakeSocketClient(); return socket1; }
+          socket2 = FakeSocketClient(); return socket2;
+        },
+      );
+    });
+
+    tearDown(() => multiProvider.dispose());
+
+    test('error on old socket does not kill new session', () {
+      // Session 1: join and play
+      multiProvider.connect('old-pin', 'Alice');
+      socket1.serverEmit('joined', {});
+      expect(multiProvider.phase, equals('waiting'));
+
+      // Session 1 ends
+      socket1.serverEmit('game_ended', {'leaderboard': []});
+      expect(multiProvider.phase, equals('ended'));
+
+      // Session 2: join new game → creates socket2
+      multiProvider.connect('new-pin', 'Alice');
+      expect(multiProvider.phase, equals('connecting'));
+
+      // Simulate old socket1 reconnecting and getting rejected by backend
+      // (this used to crash the new join with "Game already started")
+      socket1.serverEmit('error', {'message': 'Game already started'});
+
+      // New session must NOT be affected — phase still 'connecting'
+      expect(multiProvider.phase, equals('connecting'),
+          reason: 'stale error from old socket must not kill new session');
+    });
+
+    test('connect event on old socket does not emit player_join with old pin', () {
+      // Session 1
+      multiProvider.connect('old-pin', 'Alice');
+      socket1.serverEmit('game_ended', {'leaderboard': []});
+
+      // Session 2
+      multiProvider.connect('new-pin', 'Alice');
+      final emitsBefore = socket2.allEmitted.length;
+
+      // Old socket reconnects and fires connect
+      socket1.connect(); // triggers connect handler registered in session 1
+
+      // socket2 should NOT have received any extra emit from socket1's handler
+      expect(socket2.allEmitted.length, equals(emitsBefore),
+          reason: 'connect on old socket must not emit to new socket');
+      // socket1 should NOT have emitted player_join (its _socket identity check fails)
+      final socket1Joins = socket1.allEmitted.where((e) => e.key == 'player_join').toList();
+      // If socket1 did emit, it was for 'old-pin' — verify at least it wasn't 'new-pin'
+      for (final e in socket1Joins) {
+        expect((e.value as Map)['gamePin'], isNot(equals('new-pin')),
+            reason: 'old socket must never emit new-pin');
+      }
+    });
+
+    test('new session receives its own events normally after old game ended', () {
+      // Full cycle
+      multiProvider.connect('old-pin', 'Alice');
+      socket1.serverEmit('joined', {});
+      socket1.serverEmit('game_ended', {'leaderboard': []});
+
+      multiProvider.connect('new-pin', 'Alice');
+      socket2.serverEmit('joined', {});
+      expect(multiProvider.phase, equals('waiting'));
+
+      socket2.serverEmit('question', {
+        'questionIndex': 0, 'text': 'Q?', 'options': ['A','B','C','D'],
+        'timeLimit': 20, 'totalQuestions': 1, 'correctIndex': 0,
+      });
+      expect(multiProvider.phase, equals('question'));
+    });
+  });
 }

@@ -356,3 +356,59 @@ test('player reconnect reuses same DB record and shows only connected players', 
   const frankPlayers = gameData.players.filter((p) => p.name === 'Frank');
   expect(frankPlayers).toHaveLength(1);
 });
+
+// ── Regression: "Game already started" after re-join ─────────────────────
+//
+// When game_ended fires, the Flutter app disconnects. If the old socket
+// reconnects (before the app fully clears it) and emits player_join to the
+// now-ended game, the backend should return an error and NOT affect any
+// other game. This test verifies the backend correctly rejects the stale
+// join and that a NEW game can be joined cleanly immediately after.
+
+test('joining ended game returns error; new game join still works', async () => {
+  // Set up and end a game
+  const { gamePin: endedPin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin: endedPin });
+  await waitFor(hostSocket, 'host_joined');
+
+  playerSocket.emit('player_join', { gamePin: endedPin, playerName: 'Eve' });
+  await waitFor(playerSocket, 'joined');
+
+  // End the game via starting it and immediately advancing past all questions
+  hostSocket.emit('host_start_game', { gamePin: endedPin });
+  await waitFor(hostSocket, 'question');
+  hostSocket.emit('host_next_question', { gamePin: endedPin }); // → leaderboard
+  await waitFor(hostSocket, 'leaderboard');
+  hostSocket.emit('host_next_question', { gamePin: endedPin }); // → game_ended
+  await waitFor(hostSocket, 'game_ended');
+
+  // Now the old player socket tries to re-join the ENDED game
+  const errorOnStaleJoin = waitFor(playerSocket, 'error');
+  playerSocket.emit('player_join', { gamePin: endedPin, playerName: 'Eve' });
+  const err = await errorOnStaleJoin;
+  expect(err.message).toBe('Game already started');
+
+  // Create a NEW game and verify the same socket can join it cleanly
+  const { gamePin: freshPin } = await createGameFixture();
+  const newHostSocket = connect('host2');
+  await new Promise((r) => newHostSocket.on('connect', r));
+  newHostSocket.emit('host_join', { gamePin: freshPin });
+  await waitFor(newHostSocket, 'host_joined');
+
+  const freshJoin = waitFor(newHostSocket, 'player_joined');
+  playerSocket.emit('player_join', { gamePin: freshPin, playerName: 'Eve' });
+  await waitFor(playerSocket, 'joined');
+  const fj = await freshJoin;
+  expect(fj.players).toHaveLength(1);
+  expect(fj.players[0].name).toBe('Eve');
+
+  newHostSocket.disconnect();
+});
