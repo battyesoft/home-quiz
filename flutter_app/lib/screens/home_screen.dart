@@ -60,7 +60,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (uri != null && uri.host.isNotEmpty) {
         setState(() {
           _pinController.text = pin;
-          _scannedServerUrl = 'http://${uri.host}:3001';
+          // Connect through nginx (port 3000) — same path as the browser player
+          _scannedServerUrl = 'http://${uri.host}:3000';
         });
       } else {
         setState(() => _pinController.text = pin);
