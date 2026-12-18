@@ -14,7 +14,7 @@ function registerGameEvents(io) {
    * re-joined the room yet.
    */
   function emitPlayerJoined(db, gamePin, payload) {
-    emitPlayerJoined(db, gamePin, payload);
+    io.to(gamePin).emit('player_joined', payload);
     const game = db.prepare('SELECT host_socket_id FROM games WHERE pin = ?').get(gamePin);
     if (game && game.host_socket_id) {
       io.to(game.host_socket_id).emit('player_joined', payload);
