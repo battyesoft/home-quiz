@@ -259,17 +259,14 @@ export default function HostGame() {
               {timeLeft}s
             </span>
 
-            <span style={{
-              background: 'rgba(255,255,255,0.1)',
-              borderRadius: '20px',
-              padding: '0.3rem 1rem',
-              fontSize: '0.85rem',
-              color: '#ccc',
-              minWidth: '7rem',
-              textAlign: 'center',
-            }}>
-              {answeredPlayers.size} / {players.length} answered
-            </span>
+            {/* Next button moved to top right */}
+            <button
+              className="btn btn-primary"
+              onClick={nextQuestion}
+              style={{ fontSize: '0.95rem', padding: '0.5rem 1.3rem' }}
+            >
+              {isLastQ ? 'Show Scores →' : 'Show Scores & Next →'}
+            </button>
           </div>
 
           {/* Full-width colour-shifting timer bar */}
@@ -327,12 +324,13 @@ export default function HostGame() {
               )}
             </div>
 
-            {/* 2×2 answer grid */}
+            {/* 2×2 answer grid — taller buttons with bottom breathing room */}
             <div style={{
               flexShrink: 0,
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
               gap: '0.6rem',
+              padding: '0 0 1rem',
             }}>
               {(currentQuestion.options || []).map((opt, i) => {
                 const isCorrect = questionEnded && i === currentQuestion.correctIndex
@@ -340,23 +338,23 @@ export default function HostGame() {
                   <div key={i} style={{
                     background: BG_COLOURS[i],
                     borderRadius: '12px',
-                    padding: '0.75rem 1rem',
+                    padding: '1rem 1.2rem',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '0.75rem',
-                    minHeight: '58px',
+                    minHeight: '80px',
                     border: isCorrect ? '3px solid #fff' : '3px solid transparent',
                     boxShadow: isCorrect ? '0 0 16px rgba(255,255,255,0.25)' : 'none',
                     opacity: questionEnded && !isCorrect ? 0.45 : 1,
                     transition: 'opacity 0.4s ease',
                   }}>
-                    <span style={{ fontSize: '1.4rem', flexShrink: 0, minWidth: '1.6rem', textAlign: 'center' }}>
+                    <span style={{ fontSize: '1.6rem', flexShrink: 0, minWidth: '1.8rem', textAlign: 'center' }}>
                       {ICONS[i]}
                     </span>
-                    <span style={{ flex: 1, fontWeight: 700, fontSize: '0.9rem', lineHeight: 1.25 }}>
+                    <span style={{ flex: 1, fontWeight: 700, fontSize: '1rem', lineHeight: 1.3 }}>
                       {typeof opt === 'string' ? opt : opt.text}
                     </span>
-                    {isCorrect && <span style={{ fontSize: '1.3rem', flexShrink: 0 }}>✓</span>}
+                    {isCorrect && <span style={{ fontSize: '1.4rem', flexShrink: 0 }}>✓</span>}
                   </div>
                 )
               })}
@@ -405,21 +403,6 @@ export default function HostGame() {
           </div>
         </div>
 
-        {/* ── Bottom: Next button ── */}
-        <div style={{
-          flexShrink: 0,
-          padding: '0.75rem 1.5rem',
-          display: 'flex',
-          justifyContent: 'flex-end',
-        }}>
-          <button
-            className="btn btn-primary"
-            onClick={nextQuestion}
-            style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}
-          >
-            {isLastQ ? 'Show Scores →' : 'Show Scores & Next →'}
-          </button>
-        </div>
       </div>
     )
   }
