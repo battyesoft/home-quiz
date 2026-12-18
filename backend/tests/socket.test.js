@@ -180,7 +180,18 @@ test('full game flow: start → question → answer → next → game_ended', as
   expect(ar.points).toBeGreaterThan(0);
   expect(typeof ar.totalPoints).toBe('number');
 
-  // Host advances to next question (only 1 question → game_ended)
+  // Host presses Next — first press shows leaderboard (new two-step flow)
+  const hostLeaderboard = waitFor(hostSocket, 'leaderboard');
+  const playerLeaderboard = waitFor(playerSocket, 'leaderboard');
+
+  hostSocket.emit('host_next_question', { gamePin });
+
+  const [hl, pl] = await Promise.all([hostLeaderboard, playerLeaderboard]);
+  expect(Array.isArray(hl.leaderboard)).toBe(true);
+  expect(hl.leaderboard[0].name).toBe('Bob');
+  expect(Array.isArray(pl.leaderboard)).toBe(true);
+
+  // Second press — only 1 question so this ends the game
   const hostEnded = waitFor(hostSocket, 'game_ended');
   const playerEnded = waitFor(playerSocket, 'game_ended');
 

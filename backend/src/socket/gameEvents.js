@@ -153,7 +153,7 @@ function registerGameEvents(io) {
           points: p.total_points,
           rank: i + 1,
         }));
-        io.to(gamePin).emit('leaderboard', { players: leaderboard, questionIndex: game.current_question_index });
+        io.to(gamePin).emit('leaderboard', { leaderboard, questionIndex: game.current_question_index });
         gameTimers.set(gamePin, { ...timer, showingLeaderboard: true });
         return;
       }
