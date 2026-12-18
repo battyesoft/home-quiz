@@ -1,126 +1,118 @@
 # Home Quiz
 
-A local Kahoot-style real-time quiz platform. Create quizzes with image/video questions, host live games with QR-code joining, speed-based scoring, and a leaderboard — all running on your laptop.
+A local Kahoot-style real-time quiz platform. Create quizzes with image/video questions, host live games with QR-code joining, speed-based scoring, and leaderboards — all running on your laptop with Android phones joining over WiFi.
 
 ---
 
 ## Components
 
-| Service | Tech | Local port |
+| Service | Tech | Port |
 |---|---|---|
 | `backend/` | Node.js, Express, Socket.io, SQLite | 3001 |
-| `web/` | React, Vite (quiz editor + host view + browser player) | 3000 / 5173 |
-| `flutter_app/` | Flutter (Android + Web player) | 3002 (web) |
+| `web/` | React, Vite — quiz editor, host view, browser player | 3000 |
+| `flutter_app/` | Flutter — Android player app | — |
 
 ---
 
 ## Running locally
 
-### Option A — Docker (recommended, all services in one command)
+### Docker (recommended)
 
 ```bash
-docker compose up --build
+./start.sh        # auto-detects your LAN IP and starts both containers
 ```
 
-| URL | What it is |
+> `start.sh` sets `HOST_LAN_IP` so the QR code embeds your real WiFi address.
+> Plain `docker compose up -d` works too but the QR code will show `localhost`.
+
+| URL | Purpose |
 |---|---|
-| http://localhost:3000 | React web app (create quizzes, host games, join as browser player) |
+| http://localhost:3000 | Web app (create quizzes, host games, browser player) |
 | http://localhost:3001 | Backend API + WebSocket |
-| http://localhost:3002 | Flutter web player (optional — same player UI, runs in browser) |
 
 Data persists in `backend/data/quiz.db` and `backend/uploads/` between restarts.
 
-To stop without deleting data:
 ```bash
-docker compose down          # stop containers, keep data
-docker compose down -v       # stop + wipe volumes
+docker compose down      # stop, keep data
+docker compose down -v   # stop + wipe volumes
+```
+
+### Local dev (hot reload)
+
+```bash
+# Terminal 1 — backend
+cd backend && npm install && node src/index.js
+
+# Terminal 2 — web
+cd web && npm install && npm run dev    # :5173, proxies /api and /socket.io to :3001
 ```
 
 ---
 
-### Option B — Local dev (hot reload)
+## Flutter Android app
 
-**Terminal 1 — backend**
-```bash
-cd backend
-npm install
-node src/index.js          # API + WebSocket on :3001
-```
+The app connects to the host laptop over WiFi — no USB needed once installed.
 
-**Terminal 2 — web app**
-```bash
-cd web
-npm install
-npm run dev                # React dev server on :5173 (proxies /api and /socket.io to :3001)
-```
-
-**Terminal 3 — Flutter (Android device)**
-```bash
-# One-time: set up USB port forwarding so the phone reaches the backend
-~/Library/Android/sdk/platform-tools/adb reverse tcp:3001 tcp:3001
-
-cd flutter_app
-flutter run                # launches on connected device
-```
-
-**Terminal 3 (alternative) — Flutter web**
+**Install** (do once per device, or after rebuilding):
 ```bash
 cd flutter_app
-flutter run -d chrome      # opens in Chrome on a random port
-# or build and serve statically:
-flutter build web --release
-cd build/web && python3 -m http.server 3002
+flutter build apk --debug
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-> **WiFi instead of USB?** Edit `flutter_app/lib/config.dart` and set `kServerUrl`
-> to your laptop's LAN IP (find it with `ifconfig | grep inet | grep -v 127.0.0.1`).
+**Connect**: the app reads the server URL from the QR code shown on the host screen, so it works on any network without code changes.
+
+> The server URL in `config.dart` defaults to `http://192.168.0.83:3000` (port 3000 — nginx proxy). If your laptop's IP changes, either update `config.dart` and reinstall, or scan the QR code (which always has the current IP).
 
 ---
 
 ## Playing a game
 
-1. Open http://localhost:3000 (or :3000 via Docker)
-2. Create a quiz — add questions, images, 4 answer options, mark the correct one
-3. Click **Host** on a quiz — a QR code and 6-digit PIN appear
-4. Players join: scan the QR on a phone, or open http://localhost:3000/play?pin=XXXXXX in a browser
-5. Click **Start Game** — questions are pushed to all players in real time
-6. Speed-based scoring: faster correct answers score more points (up to 1000 per question)
-7. A leaderboard is shown between questions and at the end
+1. Open http://localhost:3000
+2. Create a quiz — questions, images, 4 answer options, mark correct answers
+3. Click **Host** on a quiz → QR code and 6-digit PIN appear
+4. Players join: scan the QR on a phone, or open `http://[your-ip]:3000/play?pin=XXXXXX`
+5. Click **Start Game** → questions pushed to all players in real time
+6. Speed scoring: faster correct answers score more (up to 1000 pts/question)
+7. Leaderboard between questions and at the end
 
 ---
 
 ## Test coverage
 
-### Backend — Jest + Supertest
+**Current totals: 29 Jest · 13 Playwright · 36 Flutter** (all run in CI)
+
+### Backend — Jest
 
 ```bash
 cd backend && npm test
 ```
 
-| File | Type | What it covers |
-|---|---|---|
-| `tests/game.test.js` | Unit | Speed scoring formula, PIN generation |
-| `tests/api.test.js` | Integration | REST endpoints: quizzes, questions, games |
-| `tests/socket.test.js` | Integration | Full socket game flow: join → start → answer → next → game_ended |
+| File | What it covers |
+|---|---|
+| `tests/game.test.js` | Speed scoring, PIN generation |
+| `tests/api.test.js` | REST endpoints: quizzes, questions, games |
+| `tests/socket.test.js` | Full socket flow: join → start → answer → leaderboard → game_ended, disconnect notification, reconnect record reuse, regression for "Game already started" after re-join |
 
 ### Web — Playwright end-to-end
 
 ```bash
 cd web && npx playwright test
-# or run a single spec:
-npx playwright test tests/game-flow-full.spec.js --headed
 ```
 
-> Requires the backend to be running on :3001 (`node src/index.js` or Docker).
+Requires the backend running on :3001.
 
 | File | What it tests |
 |---|---|
-| `tests/quiz-editor.spec.js` | Create a quiz, add question + options, save, appears on home page |
-| `tests/game-flow.spec.js` | Host page shows QR code and game PIN |
+| `tests/quiz-editor.spec.js` | Create quiz, add question, save |
+| `tests/game-flow.spec.js` | Host page shows QR + PIN |
 | `tests/join.spec.js` | Player joins via PIN, waiting screen shown |
-| `tests/game-flow-full.spec.js` | Full game: host starts, player answers, leaderboard on both sides |
+| `tests/game-flow-full.spec.js` | Full game: host starts, player answers, leaderboard both sides |
 | `tests/quiz-crud.spec.js` | Edit title, delete quiz |
-| `tests/host-view.spec.js` | Host sees correct answer, answer count, leaderboard between questions |
+| `tests/host-view.spec.js` | Correct answer reveal (after timer), answer count, leaderboard |
+| `tests/reconnect.spec.js` | Host refresh keeps player visible; two players, one disconnects → host count drops |
+
+> Every test uses a `createQuiz` fixture that auto-deletes the quiz after the test — the live database is never polluted.
 
 ### Flutter — unit and widget tests (no device, no network)
 
@@ -128,41 +120,52 @@ npx playwright test tests/game-flow-full.spec.js --headed
 cd flutter_app && flutter test
 ```
 
-All Flutter tests use `mocktail` to mock the socket — no backend or device is needed.
-
 | File | What it tests |
 |---|---|
-| `test/providers/game_provider_test.dart` | Phase state machine (waiting → question → result → leaderboard → ended), scoring, socket calls |
-| `test/widgets/question_screen_test.dart` | 4 coloured buttons rendered, buttons disabled after answer, result shown |
-| `test/widgets/leaderboard_screen_test.dart` | Players sorted by rank, current player highlighted |
-| `test/unit/scoring_test.dart` | Speed scoring formula edge cases |
+| `test/providers/game_provider_test.dart` | Phase state machine, scoring, socket events, reconnect logic, **socket identity guard** (regression: stale old-socket events can't corrupt a new session), disconnect-on-back scenarios |
+| `test/widgets/question_screen_test.dart` | 4 coloured buttons, disable-after-answer, result state |
 
-### Running all tests at once
+### Device integration tests (local only, requires USB + Docker)
 
 ```bash
-# Backend + web in parallel (requires backend running on :3001)
-cd backend && npm test &
-cd web && npx playwright test
-
-# Flutter (standalone, no backend needed)
-cd flutter_app && flutter test
+cd device-tests && npm install && npm test
 ```
+
+These cover real-device scenarios that can't run in CI:
+
+| Scenario | What it verifies |
+|---|---|
+| S1 Normal join | Player joins → host sees them immediately |
+| S2 Back from lobby | Player presses Back → removed from host immediately |
+| S3 App killed | Force-close → removed from host |
+| S4 Full game → new game | Game ends, next join works (regression: "Game already started") |
+| S5 Multiple players, one leaves | Host count drops correctly |
+| S6 Host page refresh | Host reconnects and still sees connected players |
+| S7 App backgrounded/foregrounded | Socket survives or reconnects after Android suspends it |
+
+See `device-tests/README.md` for setup instructions.
 
 ---
 
 ## CI — GitHub Actions
 
-Three parallel jobs run on every push to `main`:
-
-| Job | Runs | What it checks |
-|---|---|---|
-| **Backend CI** | `npm ci && npm test` | API smoke test + Jest unit/integration tests |
-| **Web CI** | `npm ci && npm run build` | React build passes without errors |
-| **Flutter: test** | `flutter test` | Unit + mocked widget tests |
-| **Flutter: Android build** | `flutter build apk --debug` | APK compiles (16 KB aligned) |
-| **Flutter: web build** | `flutter build web --release` | Web bundle compiles |
+| Job | What it checks |
+|---|---|
+| **Backend CI** | Jest tests + API smoke test |
+| **Web CI** | React build + Playwright e2e |
+| **Flutter: test** | Unit + mocked widget tests |
+| **Flutter: Android build** | APK compiles |
+| **Flutter: web build** | Web bundle compiles |
 
 CI status: [battyesoft/home-quiz actions](https://github.com/battyesoft/home-quiz/actions)
+
+---
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the test-writing policy (each new feature needs tests at the right layer). A PR template enforces this.
+
+Coverage thresholds are enforced in `backend/jest.config.js` (60% lines/functions, 50% branches).
 
 ---
 
@@ -172,33 +175,25 @@ CI status: [battyesoft/home-quiz actions](https://github.com/battyesoft/home-qui
 home-quiz/
 ├── backend/              Node.js API + Socket.io game server
 │   ├── src/
-│   │   ├── index.js      Express + Socket.io setup
+│   │   ├── index.js      Express setup, /api/server-info endpoint
 │   │   ├── db.js         SQLite schema (auto-created on startup)
-│   │   ├── routes/       REST endpoints (quizzes, games)
-│   │   └── socket/       Real-time game events
-│   ├── tests/            Jest unit + integration tests
-│   └── data/             SQLite DB (git-ignored, persists via Docker volume)
+│   │   ├── routes/       REST: quizzes, questions, games
+│   │   └── socket/       Real-time game events (player_join, host_next_question…)
+│   └── tests/            Jest unit + integration + socket tests
 │
 ├── web/                  React + Vite frontend
 │   ├── src/pages/        HomePage, QuizEditor, HostGame, JoinPage, PlayerGame
-│   └── tests/            Playwright e2e tests
+│   └── tests/            Playwright e2e + fixtures.js (auto-cleanup)
 │
-├── flutter_app/          Flutter player app (Android + Web)
+├── flutter_app/          Flutter Android player app
 │   ├── lib/
-│   │   ├── screens/      7 screens: Home, Waiting, Question, Result, Leaderboard…
-│   │   ├── providers/    GameProvider (socket state machine)
-│   │   └── config.dart   Server URL config
-│   └── test/             Mocked unit + widget tests
+│   │   ├── screens/      Home, Waiting, Question, Result, Leaderboard, EndGame…
+│   │   ├── providers/    GameProvider (socket state machine with identity guard)
+│   │   └── config.dart   Server URL (port 3000 via nginx)
+│   └── test/             Unit + widget tests (mocked socket, no device)
 │
-├── docker-compose.yml    Runs backend + web + flutter-web
+├── device-tests/         Device integration tests (local only, ADB + Docker)
+├── docker-compose.yml    Backend + web containers
+├── start.sh              Wrapper that injects HOST_LAN_IP for QR code
 └── .github/workflows/    CI for all three components
 ```
-
----
-
-## Notes
-
-- All commits use `git commit --no-verify` on this repo (Jira hook is not applicable).
-- Image uploads use the field name `media` (multipart/form-data).
-- The backend emits a `joined` event back to the player socket after `player_join`.
-- Flutter USB connection: re-run `adb reverse tcp:3001 tcp:3001` each time the cable is reconnected.
