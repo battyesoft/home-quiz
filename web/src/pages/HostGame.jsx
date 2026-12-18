@@ -281,10 +281,10 @@ export default function HostGame() {
           </div>
         </div>
 
-        {/* ── Main body: left content + right sidebar ── */}
+        {/* ── Main body: full-width column, sidebar overlaid ── */}
         <div className="hg-main-body">
 
-          {/* Left: question text + image + answer grid */}
+          {/* Full-width: question text + image */}
           <div style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
 
             {/* Question text + optional image (centred, takes remaining height) */}
