@@ -83,6 +83,11 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     _socket = _socketFactory(url, <String, dynamic>{
       'transports': ['websocket'],
       'autoConnect': false,
+      // Disable socket.io auto-reconnect — we reconnect manually via
+      // _reconnectIfNeeded() on foreground resume. Auto-reconnect would
+      // re-emit player_join with the old game PIN after the game ends,
+      // causing "Game already started" on the next session.
+      'reconnection': false,
     });
 
     // Register all handlers before connecting so the 'connect' event (which
