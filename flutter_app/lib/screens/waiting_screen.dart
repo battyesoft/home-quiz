@@ -30,11 +30,11 @@ class _WaitingScreenState extends State<WaitingScreen>
   @override
   void dispose() {
     _dotCtrl.dispose();
-    // Disconnect when the user presses Back from the lobby.
-    // Skip if transitioning into the game (phase changed to question/result/etc.)
-    if (_provider.phase == 'waiting' || _provider.phase == 'connecting') {
-      _provider.disconnect();
-    }
+    // Intentionally NOT calling _provider.disconnect() here.
+    // Calling notifyListeners() during widget-tree finalization (which is
+    // when dispose() runs for a popped route) throws "setState called when
+    // widget tree was locked".  Disconnect is handled by PopScope below,
+    // which fires before the route is removed from the navigator stack.
     super.dispose();
   }
 
@@ -71,7 +71,19 @@ class _WaitingScreenState extends State<WaitingScreen>
         // Show connecting spinner until backend confirms the join
         final isConnecting = provider.phase == 'connecting';
 
-        return Scaffold(
+        return PopScope(
+          // Disconnect the socket when the user navigates Back from the lobby
+          // while still in a waiting/connecting phase.  PopScope fires before
+          // the route is removed from the navigator stack, so the provider is
+          // still alive and notifyListeners() is safe to call.
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop &&
+                (_provider.phase == 'waiting' ||
+                    _provider.phase == 'connecting')) {
+              _provider.disconnect();
+            }
+          },
+          child: Scaffold(
           body: BubbleBackground(
             child: SafeArea(
               child: Center(
@@ -141,6 +153,7 @@ class _WaitingScreenState extends State<WaitingScreen>
                       const SizedBox(height: 8),
                       Text(
                         isConnecting ? 'Joining...' : 'You\'re in!',
+                        key: const Key('waiting-status-text'),
                         style: TextStyle(
                           fontSize: 15,
                           color: KahootColors.textDark.withValues(alpha: 0.6),
@@ -159,6 +172,7 @@ class _WaitingScreenState extends State<WaitingScreen>
                             isConnecting
                                 ? 'Connecting$dots'
                                 : 'Waiting for host to start$dots',
+                            key: const Key('waiting-lobby-text'),
                             style: TextStyle(
                               fontSize: 16,
                               color: KahootColors.textDark.withValues(
@@ -174,7 +188,8 @@ class _WaitingScreenState extends State<WaitingScreen>
               ),
             ),
           ),
-        );
+        ),
+      );
       },
     );
   }

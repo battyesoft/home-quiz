@@ -80,7 +80,7 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 
 ## Test coverage
 
-**Current totals: 29 Jest · 13 Playwright · 36 Flutter** (all run in CI)
+**Current totals: 29 Jest · 13 Playwright · 36 Flutter unit** (all run in CI)
 
 ### Backend — Jest
 
@@ -125,13 +125,29 @@ cd flutter_app && flutter test
 | `test/providers/game_provider_test.dart` | Phase state machine, scoring, socket events, reconnect logic, **socket identity guard** (regression: stale old-socket events can't corrupt a new session), disconnect-on-back scenarios |
 | `test/widgets/question_screen_test.dart` | 4 coloured buttons, disable-after-answer, result state |
 
+### Flutter integration tests (device or emulator)
+
+Requires the backend running (see [Running locally](#running-locally)).
+
+```bash
+cd flutter_app
+flutter test integration_test/app_test.dart -d 4A111FDJH001X2   # real device
+flutter test integration_test/app_test.dart                       # emulator if running
+```
+
+| Scenario | What it tests |
+|---|---|
+| S1 Normal join | Enter name+PIN, tap Join, reach waiting screen |
+| S2 Back from lobby | Navigate back → returns to home screen, socket disconnected |
+| S4 New game after end | No 'Game already started' after a game ends; second join succeeds |
+
 ### Device integration tests (local only, requires USB + Docker)
 
 ```bash
 cd device-tests && npm install && npm test
 ```
 
-These cover real-device scenarios that can't run in CI:
+These cover real-device scenarios tested via ADB:
 
 | Scenario | What it verifies |
 |---|---|
@@ -154,6 +170,7 @@ See `device-tests/README.md` for setup instructions.
 | **Backend CI** | Jest tests + API smoke test |
 | **Web CI** | React build + Playwright e2e |
 | **Flutter: test** | Unit + mocked widget tests |
+| **Flutter: integration tests** | S1, S2, S4 on Android emulator (api-level 31) |
 | **Flutter: Android build** | APK compiles |
 | **Flutter: web build** | Web bundle compiles |
 

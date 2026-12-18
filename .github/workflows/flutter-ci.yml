@@ -20,6 +20,38 @@ jobs:
       - run: cd flutter_app && flutter analyze --no-fatal-infos
       - run: cd flutter_app && flutter test   # unit + widget tests (no device needed)
 
+  integration-test:
+    name: Flutter integration tests (emulator)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Start backend
+        run: |
+          HOST_LAN_IP=10.0.2.2 docker compose up -d --build backend web
+          for i in $(seq 1 15); do curl -sf http://localhost:3001/health && break; sleep 2; done
+      - name: Run integration tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          arch: x86_64
+          profile: pixel_4
+          avd-name: ci_device
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            cd flutter_app
+            flutter pub get
+            flutter test integration_test/app_test.dart \
+              --dart-define=SERVER_URL=http://10.0.2.2:3000
+
   build-android:
     name: Flutter Android build
     runs-on: ubuntu-latest
