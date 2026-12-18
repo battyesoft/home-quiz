@@ -169,7 +169,6 @@ export default function HostGame() {
         score: Math.floor(Math.random() * 5000) + 500,
       })).sort((a, b) => b.score - a.score)
       fakePlayers.current = fake
-      setPlayers(fake.map(p => `${p.avatar} ${p.name}`))
     }
     socket.emit('host_start_game', { gamePin })
   }
