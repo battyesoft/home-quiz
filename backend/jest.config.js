@@ -6,8 +6,17 @@ module.exports = {
   setupFilesAfterEnv: [],
   testMatch: ['**/tests/**/*.test.js'],
   // uuid@14 is ESM-only; redirect to a CJS shim backed by crypto.randomUUID()
-  // which is available on Node 15.6+ and covers all uuid v4 usage in this project.
   moduleNameMapper: {
     '^uuid$': '<rootDir>/tests/__mocks__/uuid.js',
   },
+  collectCoverage: true,
+  collectCoverageFrom: ['src/**/*.js'],
+  coverageThreshold: {
+    global: {
+      lines: 60,
+      functions: 60,
+      branches: 50,
+    },
+  },
+  coverageReporters: ['text', 'lcov'],
 };
