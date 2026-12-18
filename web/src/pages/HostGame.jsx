@@ -76,6 +76,15 @@ export default function HostGame() {
 
   // Socket listeners
   useEffect(() => {
+    // Re-join the game room whenever the socket (re)connects.
+    // socket.io gives a new socket ID on each reconnect, so the host must
+    // re-emit host_join to get back into the room and update host_socket_id.
+    const onConnect = () => {
+      if (gamePin) {
+        socket.emit('host_join', { gamePin })
+      }
+    }
+
     const onPlayerJoined = ({ players: pl, playerName }) => {
       if (pl) {
         setPlayers(pl.map(p => p.name ?? p))
@@ -119,6 +128,7 @@ export default function HostGame() {
       sessionStorage.removeItem(`homeQuizGamePin_${quizId}`)
     }
 
+    socket.on('connect',       onConnect)
     socket.on('player_joined',   onPlayerJoined)
     socket.on('question',        onQuestion)
     socket.on('answer_count',    onAnswerCount)
@@ -127,6 +137,7 @@ export default function HostGame() {
     socket.on('game_ended',      onGameEnded)
 
     return () => {
+      socket.off('connect',        onConnect)
       socket.off('player_joined',   onPlayerJoined)
       socket.off('question',        onQuestion)
       socket.off('answer_count',    onAnswerCount)
@@ -135,7 +146,7 @@ export default function HostGame() {
       socket.off('game_ended',      onGameEnded)
       clearInterval(timerRef.current)
     }
-  }, [])
+  }, [gamePin])
 
   const startGame    = () => socket.emit('host_start_game',    { gamePin })
   const nextQuestion = () => socket.emit('host_next_question', { gamePin })
