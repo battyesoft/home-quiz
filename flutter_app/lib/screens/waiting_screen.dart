@@ -35,6 +35,23 @@ class _WaitingScreenState extends State<WaitingScreen>
   Widget build(BuildContext context) {
     return Consumer<GameProvider>(
       builder: (context, provider, _) {
+        // If connection failed, pop back to home with error
+        if (provider.phase == 'home') {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              Navigator.pop(context);
+              if (provider.connectionError.isNotEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(provider.connectionError),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            }
+          });
+        }
+
         if (provider.phase == 'question') {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             Navigator.pushReplacement(
@@ -43,6 +60,9 @@ class _WaitingScreenState extends State<WaitingScreen>
             );
           });
         }
+
+        // Show connecting spinner until backend confirms the join
+        final isConnecting = provider.phase == 'connecting';
 
         return Scaffold(
           body: BubbleBackground(
@@ -113,7 +133,7 @@ class _WaitingScreenState extends State<WaitingScreen>
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'You\'re in!',
+                        isConnecting ? 'Joining...' : 'You\'re in!',
                         style: TextStyle(
                           fontSize: 15,
                           color: KahootColors.textDark.withValues(alpha: 0.6),
@@ -129,7 +149,9 @@ class _WaitingScreenState extends State<WaitingScreen>
                               .clamp(0, 2);
                           final dots = '.' * (dotCount + 1);
                           return Text(
-                            'Waiting for host to start$dots',
+                            isConnecting
+                                ? 'Connecting$dots'
+                                : 'Waiting for host to start$dots',
                             style: TextStyle(
                               fontSize: 16,
                               color: KahootColors.textDark.withValues(
