@@ -182,7 +182,7 @@ function registerGameEvents(io) {
         rank: i + 1,
       }));
 
-      io.to(gamePin).emit('leaderboard', { players: ranked });
+      io.to(gamePin).emit('leaderboard', { leaderboard: ranked });
     });
 
     // ------------------------------------------------------------------ //
@@ -215,20 +215,28 @@ function emitQuestion(io, db, gamePin, questionIndex) {
     timeLimit: question.time_limit,
   });
 
-  const options = db
-    .prepare('SELECT text FROM options WHERE question_id = ? ORDER BY id ASC')
+  const optionRows = db
+    .prepare('SELECT text, is_correct FROM options WHERE question_id = ? ORDER BY id ASC')
     .all(question.id);
+
+  // Send plain strings so both web and Flutter clients can render them directly
+  const options = optionRows.map(o => o.text);
+  // correctIndex lets the host highlight the right answer
+  const correctIndex = optionRows.findIndex(o => o.is_correct === 1);
 
   const totalQuestions = db
     .prepare('SELECT COUNT(*) AS c FROM questions WHERE quiz_id = ?')
     .get(game.quiz_id).c;
 
+  // "questionIndex" (not "index") keeps the field name consistent with
+  // the front-end components and the player_answer handler.
   io.to(gamePin).emit('question', {
-    index: questionIndex,
+    questionIndex,
     text: question.text,
     imageUrl: question.image_url,
     videoUrl: question.video_url,
     options,
+    correctIndex,
     timeLimit: question.time_limit,
     totalQuestions,
   });

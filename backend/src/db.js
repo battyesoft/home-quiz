@@ -74,3 +74,14 @@ function initSchema(db) {
 }
 
 module.exports = { getDb };
+
+/** Close and discard the current DB handle. The next getDb() call opens a fresh one.
+ *  Used in tests to get a clean in-memory database between suites. */
+function resetDb() {
+  if (db) {
+    try { db.close(); } catch (_) { /* ignore */ }
+    db = null;
+  }
+}
+
+module.exports = { getDb, resetDb };

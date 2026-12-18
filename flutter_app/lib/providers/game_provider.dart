@@ -46,12 +46,18 @@ class GameProvider extends ChangeNotifier {
     });
 
     _socket!.on('leaderboard', (data) {
-      leaderboard = List<dynamic>.from(data as List);
+      // Backend emits { leaderboard: [...] }
+      final map = data as Map;
+      leaderboard = List<dynamic>.from(map['leaderboard'] as List? ?? []);
       phase = 'leaderboard';
       notifyListeners();
     });
 
-    _socket!.on('game_ended', (_) {
+    _socket!.on('game_ended', (data) {
+      // Capture final leaderboard from game_ended payload
+      if (data is Map && data['leaderboard'] is List) {
+        leaderboard = List<dynamic>.from(data['leaderboard'] as List);
+      }
       phase = 'ended';
       notifyListeners();
     });
@@ -63,6 +69,38 @@ class GameProvider extends ChangeNotifier {
       'questionIndex': questionIndex,
       'optionIndex': optionIndex,
     });
+  }
+
+  /// For unit tests only: simulate receiving a socket event without a real connection.
+  @visibleForTesting
+  void processSocketEvent(String event, dynamic data) {
+    switch (event) {
+      case 'question':
+        currentQuestion = Map<String, dynamic>.from(data as Map);
+        phase = 'question';
+        notifyListeners();
+        break;
+      case 'answer_result':
+        lastAnswerResult = Map<String, dynamic>.from(data as Map);
+        final points = lastAnswerResult['points'] ?? 0;
+        myPoints += (points as num).toInt();
+        phase = 'result';
+        notifyListeners();
+        break;
+      case 'leaderboard':
+        final map = data as Map;
+        leaderboard = List<dynamic>.from(map['leaderboard'] as List? ?? []);
+        phase = 'leaderboard';
+        notifyListeners();
+        break;
+      case 'game_ended':
+        if (data is Map && data['leaderboard'] is List) {
+          leaderboard = List<dynamic>.from(data['leaderboard'] as List);
+        }
+        phase = 'ended';
+        notifyListeners();
+        break;
+    }
   }
 
   void disconnect() {

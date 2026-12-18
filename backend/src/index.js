@@ -44,9 +44,11 @@ app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 // Socket.IO
 registerGameEvents(io);
 
-// Start
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Home Quiz backend running on http://0.0.0.0:${PORT}`);
-});
+// Start only when run directly (not when required by tests)
+if (require.main === module) {
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Home Quiz backend running on http://0.0.0.0:${PORT}`);
+  });
+}
 
-module.exports = { app, server };
+module.exports = { app, server, io };
