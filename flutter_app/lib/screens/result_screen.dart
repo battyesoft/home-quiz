@@ -47,14 +47,19 @@ class _ResultScreenState extends State<ResultScreen>
 
         final result = provider.lastAnswerResult;
         final correct = result['correct'] == true;
+        final timedOut = result['timedOut'] == true;
         final pointsEarned = (result['points'] ?? 0) as num;
 
         final topColor = correct
             ? const Color(0xFF26890C)
-            : const Color(0xFFE21B3C);
+            : timedOut
+                ? const Color(0xFF7B4F00)   // orange-brown for timeout
+                : const Color(0xFFE21B3C);
         final bottomColor = correct
             ? const Color(0xFF1A5A08)
-            : const Color(0xFF8B1020);
+            : timedOut
+                ? const Color(0xFF4A3000)
+                : const Color(0xFF8B1020);
 
         return Scaffold(
           body: Container(
@@ -83,7 +88,11 @@ class _ResultScreenState extends State<ResultScreen>
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
-                            correct ? Icons.check_rounded : Icons.close_rounded,
+                            correct
+                                ? Icons.check_rounded
+                                : timedOut
+                                    ? Icons.timer_off_rounded
+                                    : Icons.close_rounded,
                             size: 72,
                             color: topColor,
                           ),
@@ -91,7 +100,11 @@ class _ResultScreenState extends State<ResultScreen>
                       ),
                       const SizedBox(height: 28),
                       Text(
-                        correct ? 'Correct!' : 'Incorrect',
+                        correct
+                            ? 'Correct!'
+                            : timedOut
+                                ? "Time's up!"
+                                : 'Incorrect',
                         style: const TextStyle(
                           fontSize: 38,
                           fontWeight: FontWeight.w900,
