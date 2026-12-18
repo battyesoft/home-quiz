@@ -15,10 +15,12 @@ class WaitingScreen extends StatefulWidget {
 class _WaitingScreenState extends State<WaitingScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _dotCtrl;
+  late final GameProvider _provider;
 
   @override
   void initState() {
     super.initState();
+    _provider = context.read<GameProvider>();
     _dotCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -28,12 +30,10 @@ class _WaitingScreenState extends State<WaitingScreen>
   @override
   void dispose() {
     _dotCtrl.dispose();
-    // Disconnect the socket when the user navigates back from the lobby.
-    // Don't disconnect if we're transitioning into the game (phase = 'question'
-    // etc.) — only if we're still in the pre-game waiting/connecting state.
-    final provider = context.read<GameProvider>();
-    if (provider.phase == 'waiting' || provider.phase == 'connecting') {
-      provider.disconnect();
+    // Disconnect when the user presses Back from the lobby.
+    // Skip if transitioning into the game (phase changed to question/result/etc.)
+    if (_provider.phase == 'waiting' || _provider.phase == 'connecting') {
+      _provider.disconnect();
     }
     super.dispose();
   }
