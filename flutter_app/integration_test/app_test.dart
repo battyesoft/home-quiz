@@ -450,6 +450,14 @@ void main() {
       // from the game flow and gives _joinGameInUI a clean widget tree.
       await _pumpApp(tester);
 
+      // Wait for the HomeScreen join button — _pumpApp settles animations but
+      // async rendering (HTTP calls, setState after initState) can still delay
+      // the button's first frame in CI.
+      await _pumpUntil(
+        tester,
+        find.byKey(const Key('home-join-button')),
+        timeout: const Duration(seconds: 5),
+      );
       expect(find.byKey(const Key('home-join-button')), findsOneWidget);
 
       // ── Game 2 setup ─────────────────────────────────────────────────────
