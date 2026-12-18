@@ -848,6 +848,11 @@ label {
   color: #fff;
 }
 
+.kq-quiz-btn--demo {
+  background: #d89e00;
+  color: #fff;
+}
+
 .kq-quiz-btn--delete {
   background: none;
   border: 1.5px solid #e21b3c44;
