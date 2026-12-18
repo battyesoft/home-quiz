@@ -146,6 +146,13 @@ export default function HomePage() {
                       Host
                     </button>
                     <button
+                      className="kq-quiz-btn kq-quiz-btn--demo"
+                      onClick={() => navigate(`/host/${quiz.id}?demo=true`)}
+                      title="Demo — simulated players join automatically"
+                    >
+                      Demo
+                    </button>
+                    <button
                       className="kq-quiz-btn kq-quiz-btn--delete"
                       onClick={() => handleDelete(quiz)}
                       disabled={deletingId === quiz.id}

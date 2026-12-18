@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { socket } from '../socket'
 
@@ -8,6 +8,8 @@ const ICONS      = ['▲', '◆', '●', '■']
 
 export default function HostGame() {
   const { quizId } = useParams()
+  const [searchParams] = useSearchParams()
+  const isDemo = searchParams.get('demo') === 'true'
   const navigate = useNavigate()
 
   const [phase, setPhase]                   = useState('lobby')
@@ -168,7 +170,10 @@ export default function HostGame() {
 
   if (phase === 'lobby') return (
     <div className="page" style={{ textAlign: 'center' }}>
-      <h1 className="page-title">Game Lobby</h1>
+      <h1 className="page-title">
+        {isDemo && <span style={{ background: '#d89e00', color: '#fff', borderRadius: '8px', padding: '0.2rem 0.7rem', fontSize: '0.75rem', fontWeight: 700, marginRight: '0.6rem', verticalAlign: 'middle' }}>DEMO</span>}
+        Game Lobby
+      </h1>
       <div style={{ background: '#864cbf', borderRadius: '16px', padding: '1.5rem 2rem', display: 'inline-block', marginBottom: '1.5rem' }}>
         <p style={{ fontSize: '1rem', fontWeight: 600, opacity: 0.8 }}>Game PIN</p>
         <p style={{ fontSize: '4rem', fontWeight: 900, letterSpacing: '0.15em' }}>{gamePin}</p>
@@ -202,11 +207,14 @@ export default function HostGame() {
       </div>
 
       <button className="btn btn-success" style={{ fontSize: '1.2rem', padding: '0.8rem 2.5rem' }}
-        onClick={startGame} disabled={players.length === 0}>
-        Start Game →
+        onClick={startGame} disabled={!isDemo && players.length === 0}>
+        {isDemo ? 'Start Demo →' : 'Start Game →'}
       </button>
-      {players.length === 0 && (
+      {!isDemo && players.length === 0 && (
         <p style={{ color: '#aaa', marginTop: '0.5rem', fontSize: '0.85rem' }}>Need at least one player to start</p>
+      )}
+      {isDemo && players.length === 0 && (
+        <p style={{ color: '#aaa', marginTop: '0.5rem', fontSize: '0.85rem' }}>Demo mode — no players needed. Questions auto-advance when the timer ends.</p>
       )}
       <button
         className="btn btn-secondary"
