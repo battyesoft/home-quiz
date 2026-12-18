@@ -90,6 +90,25 @@ export default function QuizEditor() {
     setActiveIdx(newIdx)
   }
 
+  const dragItem = useRef(null)
+  const dragOver = useRef(null)
+
+  const handleDragStart = (idx) => { dragItem.current = idx }
+  const handleDragEnter = (idx) => { dragOver.current = idx }
+  const handleDragEnd   = () => {
+    const from = dragItem.current
+    const to   = dragOver.current
+    if (from == null || to == null || from === to) { dragItem.current = dragOver.current = null; return }
+    setQuestions(qs => {
+      const updated = [...qs]
+      const [moved] = updated.splice(from, 1)
+      updated.splice(to, 0, moved)
+      return updated
+    })
+    setActiveIdx(to)
+    dragItem.current = dragOver.current = null
+  }
+
   const cloneQuestion = (idx) => {
     const src = questions[idx]
     const cloned = {
@@ -120,14 +139,14 @@ export default function QuizEditor() {
     setActiveIdx(prev => Math.min(prev, Math.max(0, idx - 1)))
   }
 
-  const handleImageUpload = async (file) => {
+  const handleMediaUpload = async (file) => {
     if (!savedId) {
-      setError('Save the quiz title first before uploading images.')
+      setError('Save the quiz title first before uploading media.')
       return
     }
     setUploadingIdx(activeIdx)
     const form = new FormData()
-    form.append('media', file) // Fixed: backend multer uses upload.single('media')
+    form.append('media', file)
     try {
       const r = await fetch(`/api/quizzes/${savedId}/upload`, { method: 'POST', body: form })
       if (!r.ok) {
@@ -136,9 +155,16 @@ export default function QuizEditor() {
         return
       }
       const data = await r.json()
-      updateQuestion(activeIdx, 'imageUrl', data.url)
+      const isVideo = file.type.startsWith('video/')
+      if (isVideo) {
+        updateQuestion(activeIdx, 'videoUrl', data.url)
+        updateQuestion(activeIdx, 'imageUrl', '')  // clear image if replacing with video
+      } else {
+        updateQuestion(activeIdx, 'imageUrl', data.url)
+        updateQuestion(activeIdx, 'videoUrl', '')  // clear video if replacing with image
+      }
     } catch {
-      setError('Image upload failed — is the backend running?')
+      setError('Upload failed — is the backend running?')
     } finally {
       setUploadingIdx(null)
     }
@@ -230,6 +256,11 @@ export default function QuizEditor() {
               key={i}
               className={`kq-sidebar-item${i === activeIdx ? ' kq-sidebar-item--active' : ''}`}
               onClick={() => setActiveIdx(i)}
+              draggable
+              onDragStart={() => handleDragStart(i)}
+              onDragEnter={() => handleDragEnter(i)}
+              onDragEnd={handleDragEnd}
+              onDragOver={e => e.preventDefault()}
             >
               <div
                 className="kq-sidebar-thumb"
@@ -327,9 +358,9 @@ export default function QuizEditor() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/*,video/mp4,video/webm,video/quicktime"
             style={{ display: 'none' }}
-            onChange={e => e.target.files[0] && handleImageUpload(e.target.files[0])}
+            onChange={e => e.target.files[0] && handleMediaUpload(e.target.files[0])}
           />
           <div
             className={`kq-circle-upload${q.imageUrl ? ' kq-circle-upload--filled' : ''}`}
@@ -341,6 +372,8 @@ export default function QuizEditor() {
           >
             {uploadingIdx === activeIdx ? (
               <span className="kq-upload-hint">Uploading…</span>
+            ) : q.videoUrl ? (
+              <video src={q.videoUrl} className="kq-circle-img" muted playsInline style={{ objectFit: 'cover' }} />
             ) : q.imageUrl ? (
               <img src={q.imageUrl} alt="question media" className="kq-circle-img" />
             ) : (

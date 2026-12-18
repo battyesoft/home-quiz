@@ -328,7 +328,7 @@ export default function HostGame() {
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: currentQuestion.imageUrl ? 'flex-start' : 'center',
+              justifyContent: (currentQuestion.imageUrl || currentQuestion.videoUrl) ? 'flex-start' : 'center',
               textAlign: 'center',
               padding: '0.5rem calc(180px + 0.5rem)',
               overflow: 'hidden',
@@ -342,7 +342,21 @@ export default function HostGame() {
               }}>
                 {currentQuestion.text}
               </p>
-              {currentQuestion.imageUrl && (
+              {currentQuestion.videoUrl ? (
+                <video
+                  src={currentQuestion.videoUrl}
+                  autoPlay
+                  controls
+                  style={{
+                    flex: '1 1 0',
+                    minHeight: 0,
+                    width: '100%',
+                    maxWidth: '90%',
+                    borderRadius: '12px',
+                    marginTop: '0.75rem',
+                  }}
+                />
+              ) : currentQuestion.imageUrl ? (
                 <img
                   src={currentQuestion.imageUrl}
                   alt=""
@@ -356,7 +370,7 @@ export default function HostGame() {
                     marginTop: '0.75rem',
                   }}
                 />
-              )}
+              ) : null}
             </div>
 
             {/* Left: question progress panel */}
