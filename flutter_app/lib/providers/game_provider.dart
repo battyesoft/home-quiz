@@ -80,20 +80,19 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final url = serverUrl ?? kServerUrl;
-    _socket = _socketFactory(url, <String, dynamic>{
+    final newSocket = _socketFactory(url, <String, dynamic>{
       'transports': ['websocket'],
       'autoConnect': false,
-      // Disable socket.io auto-reconnect — we reconnect manually via
-      // _reconnectIfNeeded() on foreground resume. Auto-reconnect would
-      // re-emit player_join with the old game PIN after the game ends,
-      // causing "Game already started" on the next session.
       'reconnection': false,
     });
+    _socket = newSocket;
 
-    // Register all handlers before connecting so the 'connect' event (which
-    // triggers player_join) always fires after the handlers are in place.
-    _socket!.on('connect', (_) {
-      _socket!.emit('player_join', {
+    // Every handler checks (identical) socket identity before acting.
+    // If this socket was replaced by a newer connect() call, its events
+    // are silently dropped so they can't corrupt the new session's state.
+    newSocket.on('connect', (_) {
+      if (!identical(_socket, newSocket)) return;
+      newSocket.emit('player_join', {
         'gamePin': pin,
         'playerName': name,
         'playerAvatar': selectedAvatar,
@@ -101,15 +100,15 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     });
 
     // Backend confirms the join — only now show "You're in!"
-    _socket!.on('joined', (_) {
+    newSocket.on('joined', (_) {
+      if (!identical(_socket, newSocket)) return;
       phase = 'waiting';
       notifyListeners();
     });
 
     // Connection error — go back to home with a message
-    _socket!.on('error', (data) {
-      // Ignore errors arriving after game_ended — these are stale packets
-      // from the ended game's connection closing, not errors for a new join
+    newSocket.on('error', (data) {
+      if (!identical(_socket, newSocket)) return;
       if (phase == 'ended') return;
       final msg = (data is Map ? data['message'] : data?.toString()) ?? 'Connection failed';
       connectionError = msg;
@@ -119,7 +118,8 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     });
 
-    _socket!.on('connect_error', (_) {
+    newSocket.on('connect_error', (_) {
+      if (!identical(_socket, newSocket)) return;
       if (phase == 'ended') return;
       connectionError = 'Could not connect to server';
       phase = 'home';
@@ -128,13 +128,15 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     });
 
-    _socket!.on('question', (data) {
+    newSocket.on('question', (data) {
+      if (!identical(_socket, newSocket)) return;
       currentQuestion = Map<String, dynamic>.from(data as Map);
       phase = 'question';
       notifyListeners();
     });
 
-    _socket!.on('answer_result', (data) {
+    newSocket.on('answer_result', (data) {
+      if (!identical(_socket, newSocket)) return;
       lastAnswerResult = Map<String, dynamic>.from(data as Map);
       final points = lastAnswerResult['points'] ?? 0;
       myPoints += (points as num).toInt();
@@ -142,31 +144,26 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     });
 
-    _socket!.on('leaderboard', (data) {
-      // Backend emits { leaderboard: [...] }
+    newSocket.on('leaderboard', (data) {
+      if (!identical(_socket, newSocket)) return;
       final map = data as Map;
       leaderboard = List<dynamic>.from(map['leaderboard'] as List? ?? []);
       phase = 'leaderboard';
       notifyListeners();
     });
 
-    _socket!.on('game_ended', (data) {
-      // Capture final leaderboard from game_ended payload
+    newSocket.on('game_ended', (data) {
+      if (!identical(_socket, newSocket)) return;
       if (data is Map && data['leaderboard'] is List) {
         leaderboard = List<dynamic>.from(data['leaderboard'] as List);
       }
       phase = 'ended';
       notifyListeners();
-      // Disconnect so auto-reconnect can't re-emit player_join to the ended game.
-      // Error handlers now guard against phase == 'ended' so stale error events
-      // from the closing connection won't bounce the user back to home.
       _socket?.disconnect();
       _socket = null;
     });
 
-    // Connect last — the 'connect' handler above fires when the connection
-    // is established (or immediately in test fakes).
-    _socket!.connect();
+    newSocket.connect();
   }
 
   void emitAnswer(int questionIndex, int optionIndex) {
