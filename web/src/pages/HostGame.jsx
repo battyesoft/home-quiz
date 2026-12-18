@@ -320,7 +320,7 @@ export default function HostGame() {
               alignItems: 'center',
               justifyContent: currentQuestion.imageUrl ? 'flex-start' : 'center',
               textAlign: 'center',
-              padding: '0.5rem',
+              padding: '0.5rem calc(180px + 1rem) 0.5rem 0.5rem',
               overflow: 'hidden',
             }}>
               <p style={{
