@@ -119,10 +119,15 @@ export default function QuizEditor() {
     form.append('media', file) // Fixed: backend multer uses upload.single('media')
     try {
       const r = await fetch(`/api/quizzes/${savedId}/upload`, { method: 'POST', body: form })
+      if (!r.ok) {
+        const msg = r.status === 413 ? 'File too large (max 100 MB)' : `Upload error ${r.status}`
+        setError(msg)
+        return
+      }
       const data = await r.json()
       updateQuestion(activeIdx, 'imageUrl', data.url)
     } catch {
-      setError('Image upload failed')
+      setError('Image upload failed — is the backend running?')
     } finally {
       setUploadingIdx(null)
     }
