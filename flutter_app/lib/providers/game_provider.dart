@@ -81,7 +81,9 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     final url = serverUrl ?? kServerUrl;
     _socket = _socketFactory(url, <String, dynamic>{
-      'transports': ['websocket'],
+      // Use polling first (like the browser player) then let socket.io upgrade.
+      // WebSocket-only fails on some networks before even reaching the server.
+      'transports': ['polling', 'websocket'],
       'autoConnect': false,
     });
 
