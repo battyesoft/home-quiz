@@ -39,9 +39,9 @@ export default function HostGame() {
   useEffect(() => {
     const onPlayerJoined = ({ players: pl, playerName }) => {
       if (pl) {
-        setPlayers(pl.map(p => p.name ?? p))
+        setPlayers(pl)
       } else if (playerName) {
-        setPlayers(prev => [...prev, playerName])
+        setPlayers(prev => [...prev, { name: playerName }])
       }
     }
     const onQuestion = (data) => {
@@ -130,7 +130,7 @@ export default function HostGame() {
           : <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '0.4rem', justifyContent: 'center' }}>
               {players.map((p, i) => (
                 <li key={i} style={{ background: '#864cbf', borderRadius: '20px', padding: '0.3rem 0.9rem', fontSize: '0.9rem' }}>
-                  {p.name ?? p}
+                  {p.avatar ? `${p.avatar} ${p.name}` : (p.name ?? p)}
                 </li>
               ))}
             </ul>
@@ -210,7 +210,10 @@ export default function HostGame() {
               <span style={{ fontSize: '1.4rem', fontWeight: 900, minWidth: '2rem', textAlign: 'center' }}>
                 {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`}
               </span>
-              <span style={{ flex: 1, fontWeight: 700 }}>{entry.name ?? entry.playerName}</span>
+              <span style={{ flex: 1, fontWeight: 700 }}>
+                {entry.avatar && <span style={{ marginRight: '0.4rem' }}>{entry.avatar}</span>}
+                {entry.name ?? entry.playerName}
+              </span>
               <span style={{ fontWeight: 900, fontSize: '1.1rem', color: '#864cbf' }}>{entry.score ?? entry.points} pts</span>
             </div>
           ))

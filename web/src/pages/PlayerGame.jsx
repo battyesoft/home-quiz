@@ -28,6 +28,7 @@ export default function PlayerGame() {
 
   const gamePin = sessionStorage.getItem('hq_pin')
   const playerName = sessionStorage.getItem('hq_name')
+  const myAvatar = sessionStorage.getItem('hq_avatar') || '\uD83E\uDD81'
 
   // If arrived here directly (e.g. page refresh), re-emit join
   useEffect(() => {
@@ -94,7 +95,7 @@ export default function PlayerGame() {
   if (phase === 'waiting') return (
     <div style={centreStyle}>
       <div className="card" style={{ textAlign: 'center', padding: '2.5rem', maxWidth: '380px' }}>
-        <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>⏳</div>
+        <div style={{ fontSize: '4rem', marginBottom: '0.5rem' }}>{myAvatar}</div>
         <h2 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '0.5rem' }}>
           Welcome, {playerName || 'Player'}!
         </h2>
@@ -203,6 +204,7 @@ export default function PlayerGame() {
                 {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`}
               </span>
               <span style={{ flex: 1, fontWeight: isMe ? 900 : 400 }}>
+                {entry.avatar && <span style={{ marginRight: '0.4rem' }}>{entry.avatar}</span>}
                 {entry.name ?? entry.playerName} {isMe && <span style={{ color: '#864cbf' }}>← you</span>}
               </span>
               <span style={{ fontWeight: 900, color: '#864cbf' }}>{entry.score ?? entry.points} pts</span>
@@ -233,6 +235,7 @@ export default function PlayerGame() {
                 {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`}
               </span>
               <span style={{ flex: 1, fontWeight: isMe ? 900 : 400 }}>
+                {entry.avatar && <span style={{ marginRight: '0.4rem' }}>{entry.avatar}</span>}
                 {entry.name ?? entry.playerName} {isMe && <span style={{ color: '#864cbf' }}>← you</span>}
               </span>
               <span style={{ fontWeight: 900, color: '#864cbf' }}>{entry.score ?? entry.points} pts</span>

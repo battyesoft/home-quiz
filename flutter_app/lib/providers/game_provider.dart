@@ -14,6 +14,7 @@ class GameProvider extends ChangeNotifier {
   String phase = 'home'; // home | waiting | question | answered | result | leaderboard | ended
   String gamePin = '';
   String playerName = '';
+  String selectedAvatar = '\uD83E\uDD81';
   Map<String, dynamic> currentQuestion = {};
   Map<String, dynamic> lastAnswerResult = {};
   int myPoints = 0;
@@ -33,6 +34,11 @@ class GameProvider extends ChangeNotifier {
 
   // ── Public API ───────────────────────────────────────────────────────────
 
+  void setAvatar(String avatar) {
+    selectedAvatar = avatar;
+    notifyListeners();
+  }
+
   void connect(String pin, String name) {
     gamePin = pin;
     playerName = name;
@@ -47,7 +53,11 @@ class GameProvider extends ChangeNotifier {
     // Register all handlers before connecting so the 'connect' event (which
     // triggers player_join) always fires after the handlers are in place.
     _socket!.on('connect', (_) {
-      _socket!.emit('player_join', {'gamePin': pin, 'playerName': name});
+      _socket!.emit('player_join', {
+        'gamePin': pin,
+        'playerName': name,
+        'playerAvatar': selectedAvatar,
+      });
     });
 
     _socket!.on('question', (data) {
@@ -100,6 +110,7 @@ class GameProvider extends ChangeNotifier {
     phase = 'home';
     gamePin = '';
     playerName = '';
+    selectedAvatar = '\uD83E\uDD81';
     currentQuestion = {};
     lastAnswerResult = {};
     myPoints = 0;

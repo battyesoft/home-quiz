@@ -6,6 +6,29 @@ import '../theme/kahoot_theme.dart';
 import '../widgets/bubble_background.dart';
 import 'waiting_screen.dart';
 
+const List<String> kAvatars = [
+  '\uD83E\uDD81', // lion
+  '\uD83D\uDC2F', // tiger
+  '\uD83E\uDD8A', // fox
+  '\uD83D\uDC38', // frog
+  '\uD83D\uDC27', // penguin
+  '\uD83E\uDD8B', // butterfly
+  '\uD83E\uDD84', // unicorn
+  '\uD83D\uDC3A', // wolf
+  '\uD83D\uDC28', // koala
+  '\uD83E\uDD9D', // raccoon
+  '\uD83D\uDC19', // octopus
+  '\uD83E\uDD80', // crab
+  '\uD83D\uDC2C', // dolphin
+  '\uD83E\uDD85', // eagle
+  '\uD83D\uDC32', // dragon
+  '\uD83E\uDD9A', // peacock
+  '\uD83E\uDD9C', // parrot
+  '\uD83D\uDC1D', // bee
+  '\uD83D\uDC33', // whale
+  '\uD83E\uDD2D', // star-struck
+];
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -45,7 +68,8 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
-    context.read<GameProvider>().connect(pin, name);
+    final provider = context.read<GameProvider>();
+    provider.connect(pin, name);
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const WaitingScreen()),
@@ -91,6 +115,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 40),
+                  // Avatar picker
+                  _AvatarPicker(
+                    avatars: kAvatars,
+                    selected: context.watch<GameProvider>().selectedAvatar,
+                    onSelect: (a) => context.read<GameProvider>().setAvatar(a),
+                  ),
+                  const SizedBox(height: 20),
                   // Nickname field
                   _RoundedField(
                     controller: _nameController,
@@ -169,6 +200,85 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Avatar picker grid — 4 columns, emoji in rounded squares.
+class _AvatarPicker extends StatelessWidget {
+  final List<String> avatars;
+  final String selected;
+  final ValueChanged<String> onSelect;
+
+  const _AvatarPicker({
+    required this.avatars,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Choose your avatar',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+            color: KahootColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 10),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 5,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1,
+          ),
+          itemCount: avatars.length,
+          itemBuilder: (context, i) {
+            final emoji = avatars[i];
+            final isSelected = emoji == selected;
+            return GestureDetector(
+              onTap: () => onSelect(emoji),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? KahootColors.primaryBlue.withValues(alpha: 0.15)
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isSelected
+                        ? KahootColors.primaryBlue
+                        : Colors.grey.shade300,
+                    width: isSelected ? 2.5 : 1.5,
+                  ),
+                  boxShadow: isSelected
+                      ? [
+                          BoxShadow(
+                            color: KahootColors.primaryBlue.withValues(alpha: 0.25),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : [],
+                ),
+                child: Center(
+                  child: Text(
+                    emoji,
+                    style: TextStyle(fontSize: isSelected ? 28 : 24),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }

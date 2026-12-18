@@ -2,12 +2,36 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { socket } from '../socket'
 
+const AVATARS = [
+  '\uD83E\uDD81', // lion
+  '\uD83D\uDC2F', // tiger
+  '\uD83E\uDD8A', // fox
+  '\uD83D\uDC38', // frog
+  '\uD83D\uDC27', // penguin
+  '\uD83E\uDD8B', // butterfly
+  '\uD83E\uDD84', // unicorn
+  '\uD83D\uDC3A', // wolf
+  '\uD83D\uDC28', // koala
+  '\uD83E\uDD9D', // raccoon
+  '\uD83D\uDC19', // octopus
+  '\uD83E\uDD80', // crab
+  '\uD83D\uDC2C', // dolphin
+  '\uD83E\uDD85', // eagle
+  '\uD83D\uDC32', // dragon
+  '\uD83E\uDD9A', // peacock
+  '\uD83E\uDD9C', // parrot
+  '\uD83D\uDC1D', // bee
+  '\uD83D\uDC33', // whale
+  '\uD83E\uDD2D', // star-struck
+]
+
 export default function JoinPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
 
   const [pin, setPin] = useState(params.get('pin') || '')
   const [name, setName] = useState('')
+  const [selectedAvatar, setSelectedAvatar] = useState(AVATARS[0])
   const [joining, setJoining] = useState(false)
   const [error, setError] = useState(null)
 
@@ -19,7 +43,7 @@ export default function JoinPage() {
     setJoining(true)
     setError(null)
 
-    socket.emit('player_join', { gamePin: trimPin, playerName: trimName })
+    socket.emit('player_join', { gamePin: trimPin, playerName: trimName, playerAvatar: selectedAvatar })
 
     // Listen for confirmation or error once
     const onJoined = () => {
@@ -28,6 +52,7 @@ export default function JoinPage() {
       // Store identity for PlayerGame
       sessionStorage.setItem('hq_pin', trimPin)
       sessionStorage.setItem('hq_name', trimName)
+      sessionStorage.setItem('hq_avatar', selectedAvatar)
       navigate('/play/game')
     }
     const onErr = ({ message }) => {
@@ -46,17 +71,57 @@ export default function JoinPage() {
       socket.off('error', onErr)
       sessionStorage.setItem('hq_pin', trimPin)
       sessionStorage.setItem('hq_name', trimName)
+      sessionStorage.setItem('hq_avatar', selectedAvatar)
       navigate('/play/game')
     }, 3000)
   }
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#1a1a2e' }}>
-      <div className="card" style={{ width: '100%', maxWidth: '380px', textAlign: 'center', padding: '2.5rem 2rem' }}>
+      <div className="card" style={{ width: '100%', maxWidth: '420px', textAlign: 'center', padding: '2.5rem 2rem' }}>
         <h1 style={{ fontSize: '2rem', fontWeight: 900, marginBottom: '0.5rem' }}>🏠 Home Quiz</h1>
-        <p style={{ color: '#aaa', marginBottom: '2rem' }}>Enter the PIN to join</p>
+        <p style={{ color: '#aaa', marginBottom: '2rem' }}>Choose your avatar, then enter the PIN</p>
 
         {error && <p style={{ background: '#e21b3c22', border: '1px solid #e21b3c', borderRadius: '8px', padding: '0.6rem', marginBottom: '1rem', fontSize: '0.9rem' }}>{error}</p>}
+
+        {/* Avatar picker */}
+        <div style={{ marginBottom: '1.5rem' }}>
+          <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.6rem', fontSize: '0.95rem' }}>
+            Your Avatar
+          </label>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(5, 1fr)',
+            gap: '8px',
+          }}>
+            {AVATARS.map((emoji, i) => (
+              <button
+                key={i}
+                onClick={() => setSelectedAvatar(emoji)}
+                style={{
+                  width: '52px',
+                  height: '52px',
+                  fontSize: '1.6rem',
+                  background: '#2d2d4e',
+                  border: selectedAvatar === emoji ? '3px solid #1368ce' : '3px solid transparent',
+                  borderRadius: '10px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transition: 'border-color 0.1s, transform 0.1s',
+                  transform: selectedAvatar === emoji ? 'scale(1.08)' : 'scale(1)',
+                  boxShadow: selectedAvatar === emoji ? '0 0 0 2px #1368ce44' : 'none',
+                }}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+          <p style={{ marginTop: '0.5rem', fontSize: '0.85rem', color: '#aaa' }}>
+            Selected: <span style={{ fontSize: '1.4rem' }}>{selectedAvatar}</span>
+          </p>
+        </div>
 
         <div className="form-group">
           <label>Game PIN</label>

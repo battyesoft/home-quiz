@@ -58,7 +58,8 @@ function initSchema(db) {
       game_id      TEXT    NOT NULL REFERENCES games(id),
       name         TEXT    NOT NULL,
       socket_id    TEXT    DEFAULT '',
-      total_points INTEGER DEFAULT 0
+      total_points INTEGER DEFAULT 0,
+      avatar       TEXT    DEFAULT '\uD83E\uDD81'
     );
 
     CREATE TABLE IF NOT EXISTS answers (

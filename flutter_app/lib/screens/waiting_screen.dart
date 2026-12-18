@@ -97,7 +97,12 @@ class _WaitingScreenState extends State<WaitingScreen>
                         ),
                       ),
                       const SizedBox(height: 32),
-                      // Player name
+                      // Avatar + player name
+                      Text(
+                        provider.selectedAvatar,
+                        style: const TextStyle(fontSize: 52),
+                      ),
+                      const SizedBox(height: 8),
                       Text(
                         provider.playerName,
                         style: const TextStyle(

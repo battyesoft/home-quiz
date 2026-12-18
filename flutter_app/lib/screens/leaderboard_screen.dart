@@ -169,6 +169,7 @@ class LeaderboardScreen extends StatelessWidget {
   Widget _buildRankRow(Map entry, int rank, String myName) {
     final name = entry['name']?.toString() ?? '';
     final points = (entry['points'] ?? 0) as num;
+    final avatar = entry['avatar']?.toString() ?? '';
     final isMe = name == myName;
 
     return Container(
@@ -192,6 +193,10 @@ class LeaderboardScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (avatar.isNotEmpty) ...[
+            Text(avatar, style: const TextStyle(fontSize: 20)),
+            const SizedBox(width: 8),
+          ],
           Expanded(
             child: Text(
               name,
@@ -235,6 +240,7 @@ class _PodiumSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = entry['name']?.toString() ?? '';
     final points = (entry['points'] ?? 0) as num;
+    final avatar = entry['avatar']?.toString() ?? '';
 
     final String medal = switch (rank) {
       1 => '🥇',
@@ -245,7 +251,10 @@ class _PodiumSlot extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(medal, style: TextStyle(fontSize: rank == 1 ? 32 : 26)),
+        if (avatar.isNotEmpty)
+          Text(avatar, style: TextStyle(fontSize: rank == 1 ? 32 : 26))
+        else
+          Text(medal, style: TextStyle(fontSize: rank == 1 ? 32 : 26)),
         const SizedBox(height: 4),
         SizedBox(
           width: 90,
