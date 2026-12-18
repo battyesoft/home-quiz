@@ -49,6 +49,11 @@ Future<int> _createTestQuiz() async {
   return quizId;
 }
 
+/// Deletes a quiz and all its associated data.
+Future<void> _deleteTestQuiz(int quizId) async {
+  await http.delete(Uri.parse('$_apiBase/quizzes/$quizId'));
+}
+
 /// Creates a game for the given quiz and returns the game PIN.
 Future<String> _createGame(int quizId) async {
   final res = await http.post(
@@ -331,6 +336,7 @@ void main() {
     testWidgets('enter name + PIN, tap Join, reach waiting screen',
         (tester) async {
       final quizId = await _createTestQuiz();
+      addTearDown(() => _deleteTestQuiz(quizId));
       final pin = await _createGame(quizId);
 
       await _pumpApp(tester);
@@ -373,6 +379,7 @@ void main() {
     testWidgets('navigate back from waiting screen returns to home screen',
         (tester) async {
       final quizId = await _createTestQuiz();
+      addTearDown(() => _deleteTestQuiz(quizId));
       final pin = await _createGame(quizId);
 
       // _pumpApp pops any WaitingScreen left by S1.
@@ -419,6 +426,7 @@ void main() {
         (tester) async {
       // ── Game 1 setup ─────────────────────────────────────────────────────
       final quizId = await _createTestQuiz();
+      addTearDown(() => _deleteTestQuiz(quizId));
       final pin1 = await _createGame(quizId);
 
       // _pumpApp pops any stale route left by S2.
