@@ -22,9 +22,11 @@ function registerGameEvents(io) {
       socket.join(gamePin);
       socket.emit('host_joined', { gamePin, state: game.state });
 
-      // Send the current player list to the host immediately on join
+      // Send only currently-connected players to the host on join.
+      // Players who went back to the home screen have socket_id = '' (cleared on disconnect)
+      // and should not appear in the lobby until they rejoin.
       const existingPlayers = db
-        .prepare('SELECT id, name FROM players WHERE game_id = ? ORDER BY rowid ASC')
+        .prepare("SELECT id, name, avatar FROM players WHERE game_id = ? AND socket_id != '' ORDER BY rowid ASC")
         .all(game.id);
       if (existingPlayers.length > 0) {
         socket.emit('player_joined', { players: existingPlayers });

@@ -197,6 +197,16 @@ export default function HostGame() {
       {players.length === 0 && (
         <p style={{ color: '#aaa', marginTop: '0.5rem', fontSize: '0.85rem' }}>Need at least one player to start</p>
       )}
+      <button
+        className="btn btn-secondary"
+        style={{ marginTop: '1rem', fontSize: '0.9rem', opacity: 0.7 }}
+        onClick={() => {
+          sessionStorage.removeItem(`homeQuizGamePin_${quizId}`)
+          window.location.reload()
+        }}
+      >
+        ↺ New Game
+      </button>
     </div>
   )
 
