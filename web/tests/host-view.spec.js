@@ -2,13 +2,13 @@
 import { test, expect } from './fixtures.js'
 
 /** Create a quiz with one question and start a game. */
-async function createAndStartGame(browser, request, createQuiz, { playerName = 'HostViewPlayer' } = {}) {
+async function createAndStartGame(browser, request, createQuiz, { playerName = 'HostViewPlayer', timeLimit = 20 } = {}) {
   const quiz = await createQuiz({ title: 'Host View Quiz' })
 
   await request.post(`/api/quizzes/${quiz.id}/questions`, {
     data: {
       text: 'Host view test question',
-      timeLimit: 20,
+      timeLimit,
       options: [
         { text: 'Correct Option', isCorrect: true },
         { text: 'Wrong A', isCorrect: false },
@@ -46,10 +46,14 @@ test('host view shows question text after game starts', async ({ browser, reques
   await playerCtx.close()
 })
 
-test('host view shows correct answer highlighted (tick / border)', async ({ browser, request, createQuiz }) => {
-  const { hostPage, hostCtx, playerCtx } = await createAndStartGame(browser, request, createQuiz)
+test('host view shows correct answer highlighted after timer ends', async ({ browser, request, createQuiz }) => {
+  // Use a 1-second time limit so the timer expires quickly and the answer is revealed
+  const { hostPage, hostCtx, playerCtx } = await createAndStartGame(browser, request, createQuiz, { timeLimit: 1 })
   await expect(hostPage.getByText('Host view test question')).toBeVisible({ timeout: 10000 })
-  await expect(hostPage.getByText('✓')).toBeVisible({ timeout: 5000 })
+  // Tick should NOT be visible while the timer is running
+  await expect(hostPage.getByText('✓')).not.toBeVisible({ timeout: 500 })
+  // After the 1s timer expires, the correct answer is revealed
+  await expect(hostPage.getByText('✓')).toBeVisible({ timeout: 8000 })
   await hostCtx.close()
   await playerCtx.close()
 })
