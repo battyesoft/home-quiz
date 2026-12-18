@@ -1,0 +1,98 @@
+name: Device Integration Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# These tests run on an Android emulator in CI.
+# They cover the same scenarios as running against a physical device,
+# except S7 (background/foreground with real Android power management)
+# which requires real hardware.
+
+jobs:
+  device-tests:
+    name: Device tests (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      # ── Checkout ────────────────────────────────────────────────────────────
+      - uses: actions/checkout@v4
+
+      # ── Java (needed for Android build tools) ───────────────────────────────
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # ── Flutter ─────────────────────────────────────────────────────────────
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.x'
+          channel: stable
+          cache: true
+
+      # ── Node.js (for device-tests runner) ───────────────────────────────────
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # ── Start backend + web via Docker Compose ───────────────────────────────
+      - name: Start Docker services
+        run: |
+          cd ${{ github.workspace }}
+          # On the emulator, 10.0.2.2 routes to the CI host (localhost)
+          HOST_LAN_IP=10.0.2.2 docker compose up -d --build backend web
+          # Wait for backend to be healthy
+          for i in $(seq 1 15); do
+            curl -sf http://localhost:3001/health && break
+            sleep 2
+          done
+
+      # ── Build Flutter APK with CI server URL ────────────────────────────────
+      - name: Build Flutter APK (CI — emulator server URL)
+        run: |
+          cd flutter_app
+          flutter build apk --debug \
+            --dart-define=SERVER_URL=http://10.0.2.2:3000
+        # 10.0.2.2 is the Android emulator's alias for the CI host's localhost
+
+      # ── Install device-tests dependencies ────────────────────────────────────
+      - name: Install device-test dependencies
+        run: cd device-tests && npm ci
+
+      # ── Run tests inside the emulator ────────────────────────────────────────
+      - name: Run device integration tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          arch: x86_64
+          profile: pixel_4
+          avd-name: ci_device
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            # Wait for the emulator to be fully ready
+            adb wait-for-device
+            adb shell input keyevent 82  # wake screen
+            sleep 5
+
+            # Install the app
+            adb install -r flutter_app/build/app/outputs/flutter-apk/app-debug.apk
+
+            # Run device tests (skip S7: background/foreground is hardware-only)
+            cd device-tests
+            # S7 requires real Android power-management; skip in emulator
+            ADB_DEVICE=$(adb devices | grep '\tdevice' | head -1 | cut -f1) \
+              npx jest --testNamePattern="S[1-6]" --forceExit
+
+      # ── Upload logs on failure ────────────────────────────────────────────────
+      - name: Upload backend logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-logs
+          path: /tmp/backend.log
+        continue-on-error: true

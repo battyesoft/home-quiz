@@ -11,7 +11,9 @@
 const { execSync, spawnSync } = require('child_process');
 const { io } = require('socket.io-client');
 
-const BACKEND = 'http://localhost:3001';
+const BACKEND = process.env.CI
+  ? 'http://localhost:3001'       // in CI, tests run on the same host as Docker
+  : 'http://localhost:3001';      // locally, same
 const ADB = process.env.ADB_DEVICE
   ? `${process.env.HOME}/Library/Android/sdk/platform-tools/adb -s ${process.env.ADB_DEVICE}`
   : `${process.env.HOME}/Library/Android/sdk/platform-tools/adb`;
