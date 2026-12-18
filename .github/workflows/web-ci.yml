@@ -27,8 +27,10 @@ jobs:
       # Install web deps and Playwright browsers
       - run: cd web && npm ci
       - run: cd web && npx playwright install chromium --with-deps
-      # Run all Playwright tests (webServer in playwright.config.js starts Vite dev server)
-      - run: cd web && npx playwright test --reporter=line
+      # Run all Playwright tests serially (--workers=1) — the backend is a
+      # shared in-memory SQLite instance, so parallel test workers cause race
+      # conditions on player/game socket state.
+      - run: cd web && npx playwright test --reporter=line --workers=1
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
