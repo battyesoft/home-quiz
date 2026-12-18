@@ -31,19 +31,47 @@ export default function HostGame() {
       .catch(() => setLanIp(window.location.hostname))
   }, [])
 
-  // Create game on mount
+  // Create game on mount — reuse an existing waiting game if one was stored in
+  // sessionStorage (survives a page refresh, cleared when the game ends).
   useEffect(() => {
-    fetch('/api/games', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ quizId }),
-    })
-      .then(r => r.json())
-      .then(data => {
+    const storageKey = `homeQuizGamePin_${quizId}`
+    const storedPin = sessionStorage.getItem(storageKey)
+
+    const reconnectOrCreate = async () => {
+      if (storedPin) {
+        // Check if the stored game is still in a usable state
+        try {
+          const r = await fetch(`/api/games/${storedPin}`)
+          if (r.ok) {
+            const data = await r.json()
+            if (data.state === 'waiting' || data.state === 'active') {
+              setGamePin(storedPin)
+              socket.emit('host_join', { gamePin: storedPin })
+              return
+            }
+          }
+        } catch (_) {}
+        // Stored PIN is gone or ended — fall through to create a new game
+        sessionStorage.removeItem(storageKey)
+      }
+
+      // Create a fresh game
+      try {
+        const r = await fetch('/api/games', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ quizId }),
+        })
+        const data = await r.json()
+        sessionStorage.setItem(storageKey, data.gamePin)
         setGamePin(data.gamePin)
         socket.emit('host_join', { gamePin: data.gamePin })
-      })
-      .catch(() => setError('Failed to create game'))
+      } catch (_) {
+        setError('Failed to create game')
+      }
+    }
+
+    reconnectOrCreate()
   }, [quizId])
 
   // Socket listeners
@@ -87,6 +115,8 @@ export default function HostGame() {
       clearInterval(timerRef.current)
       setLeaderboard(lb || [])
       setPhase('ended')
+      // Clear stored PIN so the next visit creates a fresh game
+      sessionStorage.removeItem(`homeQuizGamePin_${quizId}`)
     }
 
     socket.on('player_joined',   onPlayerJoined)
@@ -454,7 +484,7 @@ export default function HostGame() {
           ) : (
             <button
               className="btn btn-secondary"
-              onClick={() => navigate('/')}
+              onClick={() => { sessionStorage.removeItem(`homeQuizGamePin_${quizId}`); navigate('/') }}
               style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}
             >
               Back to Home
