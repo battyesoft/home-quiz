@@ -57,12 +57,10 @@ test('full game: host starts, player answers, leaderboard shown', async ({
   // ── 8. Player sees result card ────────────────────────────────────────────
   await expect(playerPage.getByText(/Correct!/i)).toBeVisible({ timeout: 8000 })
 
-  // ── 9. Host advances using the two-step flow ─────────────────────────────
-  await hostPage.getByRole('button', { name: /Show Scores/i }).click()
-  await expect(hostPage.getByRole('button', { name: /End Game/i })).toBeVisible({ timeout: 8000 })
-  await hostPage.getByRole('button', { name: /End Game/i }).click()
-
-  // ── 10. Final leaderboard shown on both sides ────────────────────────────
+  // ── 9. Host advances: Next on question → Scores, Next on Scores → Final Results
+  await hostPage.getByRole('button', { name: /Next/i }).click()
+  await expect(hostPage.getByRole('heading', { name: /Scores/i })).toBeVisible({ timeout: 8000 })
+  await hostPage.getByRole('button', { name: /Next/i }).click()
   await expect(hostPage.getByText(/Final Results/i)).toBeVisible({ timeout: 10000 })
   await expect(playerPage.getByText(/Game Over/i)).toBeVisible({ timeout: 10000 })
   await expect(hostPage.getByText('E2EPlayer')).toBeVisible({ timeout: 5000 })
