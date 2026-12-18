@@ -1,0 +1,272 @@
+'use strict';
+
+// Isolated in-memory DB — must be set before any require that touches the DB
+process.env.DB_PATH = ':memory:';
+
+const http = require('http');
+const request = require('supertest');
+const { io: clientIo } = require('socket.io-client');
+
+const { app, server } = require('../src/index');
+
+let port;
+let hostSocket;
+let playerSocket;
+
+// ── Server lifecycle ───────────────────────────────────────────────────────
+
+beforeAll((done) => {
+  server.listen(0, () => {
+    port = server.address().port;
+    done();
+  });
+});
+
+afterAll((done) => {
+  server.close(done);
+});
+
+afterEach((done) => {
+  // Disconnect any sockets left open by the test
+  if (hostSocket?.connected) hostSocket.disconnect();
+  if (playerSocket?.connected) playerSocket.disconnect();
+  hostSocket = null;
+  playerSocket = null;
+  done();
+});
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function connect(label) {
+  return clientIo(`http://localhost:${port}`, {
+    transports: ['websocket'],
+    forceNew: true,
+  });
+}
+
+/** Wait for an event on a socket, resolving with its data. */
+function waitFor(socket, event, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`Timed out waiting for '${event}'`)),
+      timeoutMs,
+    );
+    socket.once(event, (data) => {
+      clearTimeout(timer);
+      resolve(data);
+    });
+  });
+}
+
+/** Create a quiz with one question via REST and return { quizId, gamePin }. */
+async function createGameFixture() {
+  const { body: quiz } = await request(app)
+    .post('/api/quizzes')
+    .send({ title: 'Socket Test Quiz' });
+
+  await request(app)
+    .post(`/api/quizzes/${quiz.id}/questions`)
+    .send({
+      text: 'What is 1+1?',
+      timeLimit: 20,
+      options: [
+        { text: '2', isCorrect: true },
+        { text: '3', isCorrect: false },
+        { text: '4', isCorrect: false },
+        { text: '5', isCorrect: false },
+      ],
+    });
+
+  const { body: game } = await request(app)
+    .post('/api/games')
+    .send({ quizId: quiz.id });
+
+  return { quizId: quiz.id, gamePin: game.gamePin };
+}
+
+// ── Tests ──────────────────────────────────────────────────────────────────
+
+test('host_join acknowledges with host_joined event', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+
+  await new Promise((resolve) => hostSocket.on('connect', resolve));
+
+  const joined = waitFor(hostSocket, 'host_joined');
+  hostSocket.emit('host_join', { gamePin });
+  const data = await joined;
+
+  expect(data.gamePin).toBe(gamePin);
+  expect(data.state).toBe('waiting');
+});
+
+test('player_join broadcasts player_joined to room and emits joined to player', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+
+  const playerJoinedOnHost = waitFor(hostSocket, 'player_joined');
+  const joinedConfirm = waitFor(playerSocket, 'joined');
+
+  playerSocket.emit('player_join', { gamePin, playerName: 'Alice' });
+
+  const [hostEvent, playerEvent] = await Promise.all([
+    playerJoinedOnHost,
+    joinedConfirm,
+  ]);
+
+  expect(hostEvent.playerName).toBe('Alice');
+  expect(hostEvent.count).toBe(1);
+  expect(playerEvent.playerName).toBe('Alice');
+  expect(playerEvent.gamePin).toBe(gamePin);
+});
+
+test('full game flow: start → question → answer → next → game_ended', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  // Both join the room
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+
+  playerSocket.emit('player_join', { gamePin, playerName: 'Bob' });
+  await waitFor(playerSocket, 'joined');
+
+  // Host starts the game — both should receive the question event
+  const hostQuestion = waitFor(hostSocket, 'question');
+  const playerQuestion = waitFor(playerSocket, 'question');
+
+  hostSocket.emit('host_start_game', { gamePin });
+
+  const [hq, pq] = await Promise.all([hostQuestion, playerQuestion]);
+
+  // question event structure
+  expect(typeof hq.questionIndex).toBe('number');
+  expect(hq.questionIndex).toBe(0);
+  expect(hq.text).toBe('What is 1+1?');
+  expect(Array.isArray(hq.options)).toBe(true);
+  expect(hq.options).toHaveLength(4);
+  // Options should be plain strings after our fix
+  expect(typeof hq.options[0]).toBe('string');
+  // correctIndex should be present for the host view
+  expect(typeof hq.correctIndex).toBe('number');
+
+  expect(pq.questionIndex).toBe(0);
+
+  // Player answers correctly (index 0 → '2' → isCorrect)
+  const answerResult = waitFor(playerSocket, 'answer_result');
+  playerSocket.emit('player_answer', {
+    gamePin,
+    questionIndex: pq.questionIndex,
+    optionIndex: 0,
+  });
+
+  const ar = await answerResult;
+  expect(ar.correct).toBe(true);
+  expect(ar.points).toBeGreaterThan(0);
+  expect(typeof ar.totalPoints).toBe('number');
+
+  // Host advances to next question (only 1 question → game_ended)
+  const hostEnded = waitFor(hostSocket, 'game_ended');
+  const playerEnded = waitFor(playerSocket, 'game_ended');
+
+  hostSocket.emit('host_next_question', { gamePin });
+
+  const [he, pe] = await Promise.all([hostEnded, playerEnded]);
+
+  // Both sides receive game_ended with a leaderboard
+  expect(Array.isArray(he.leaderboard)).toBe(true);
+  expect(he.leaderboard).toHaveLength(1);
+  expect(he.leaderboard[0].name).toBe('Bob');
+  expect(he.leaderboard[0].points).toBeGreaterThan(0);
+
+  expect(Array.isArray(pe.leaderboard)).toBe(true);
+});
+
+test('host_show_leaderboard emits leaderboard event with leaderboard key', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+
+  playerSocket.emit('player_join', { gamePin, playerName: 'Carol' });
+  await waitFor(playerSocket, 'joined');
+
+  // Start and get through a question first
+  const q = waitFor(playerSocket, 'question');
+  hostSocket.emit('host_start_game', { gamePin });
+  const pq = await q;
+
+  playerSocket.emit('player_answer', {
+    gamePin,
+    questionIndex: pq.questionIndex,
+    optionIndex: 0,
+  });
+  await waitFor(playerSocket, 'answer_result');
+
+  // Host shows leaderboard
+  const lb = waitFor(hostSocket, 'leaderboard');
+  hostSocket.emit('host_show_leaderboard', { gamePin });
+  const data = await lb;
+
+  expect(Array.isArray(data.leaderboard)).toBe(true);
+  // 'players' key should NOT be present — we fixed this in gameEvents.js
+  expect(data.players).toBeUndefined();
+});
+
+test('duplicate player_answer for same question index is ignored', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+
+  playerSocket.emit('player_join', { gamePin, playerName: 'Dave' });
+  await waitFor(playerSocket, 'joined');
+
+  const q = waitFor(playerSocket, 'question');
+  hostSocket.emit('host_start_game', { gamePin });
+  const pq = await q;
+
+  // First answer
+  const result1 = waitFor(playerSocket, 'answer_result');
+  playerSocket.emit('player_answer', { gamePin, questionIndex: pq.questionIndex, optionIndex: 0 });
+  const r1 = await result1;
+  const pts1 = r1.totalPoints;
+
+  // Second answer for same question — should be ignored, no new answer_result
+  let gotSecondResult = false;
+  playerSocket.once('answer_result', () => { gotSecondResult = true; });
+  playerSocket.emit('player_answer', { gamePin, questionIndex: pq.questionIndex, optionIndex: 1 });
+
+  // Wait briefly; second event should NOT fire
+  await new Promise((r) => setTimeout(r, 300));
+  expect(gotSecondResult).toBe(false);
+});

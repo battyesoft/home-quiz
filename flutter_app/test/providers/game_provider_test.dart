@@ -1,0 +1,159 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:home_quiz/providers/game_provider.dart';
+import 'package:home_quiz/utils/socket_client.dart';
+import '../mocks/mock_socket.dart';
+
+void main() {
+  late FakeSocketClient fakeSocket;
+  late GameProvider provider;
+
+  setUp(() {
+    fakeSocket = FakeSocketClient();
+    provider = GameProvider(
+      socketFactory: (_, __) => fakeSocket,
+    );
+  });
+
+  tearDown(() => provider.dispose());
+
+  // ── initial state ────────────────────────────────────────────────────────
+
+  test('initial phase is home', () {
+    expect(provider.phase, equals('home'));
+    expect(provider.leaderboard, isEmpty);
+    expect(provider.myPoints, equals(0));
+  });
+
+  // ── connect ──────────────────────────────────────────────────────────────
+
+  test('phase changes to waiting after connect()', () {
+    provider.connect('123456', 'Alice');
+    expect(provider.phase, equals('waiting'));
+    expect(provider.gamePin, equals('123456'));
+    expect(provider.playerName, equals('Alice'));
+  });
+
+  test('player_join emits correct event with pin and name', () {
+    provider.connect('654321', 'Bob');
+    // FakeSocketClient.connect() fires the 'connect' handler synchronously,
+    // which causes GameProvider to emit player_join immediately.
+    expect(fakeSocket.didEmit('player_join'), isTrue);
+    final data = fakeSocket.emittedDataFor('player_join') as Map;
+    expect(data['gamePin'], equals('654321'));
+    expect(data['playerName'], equals('Bob'));
+  });
+
+  // ── question event ───────────────────────────────────────────────────────
+
+  test('question event changes phase to question and stores question data', () {
+    provider.connect('123456', 'Alice');
+    fakeSocket.serverEmit('question', {
+      'questionIndex': 0,
+      'text': 'What is 2+2?',
+      'options': ['1', '2', '4', '5'],
+      'timeLimit': 20,
+      'totalQuestions': 3,
+      'correctIndex': 2,
+    });
+
+    expect(provider.phase, equals('question'));
+    expect(provider.currentQuestion['text'], equals('What is 2+2?'));
+    expect(provider.currentQuestion['questionIndex'], equals(0));
+  });
+
+  // ── answer_result event ──────────────────────────────────────────────────
+
+  test('answer_result event updates myPoints and stores result', () {
+    provider.connect('123456', 'Alice');
+
+    fakeSocket.serverEmit('answer_result', {
+      'correct': true,
+      'points': 850,
+      'totalPoints': 850,
+    });
+
+    expect(provider.phase, equals('result'));
+    expect(provider.myPoints, equals(850));
+    expect(provider.lastAnswerResult['correct'], isTrue);
+    expect(provider.lastAnswerResult['points'], equals(850));
+  });
+
+  test('answer_result with wrong answer adds 0 points', () {
+    provider.connect('123456', 'Alice');
+    fakeSocket.serverEmit('answer_result', {
+      'correct': false,
+      'points': 0,
+      'totalPoints': 0,
+    });
+
+    expect(provider.myPoints, equals(0));
+    expect(provider.lastAnswerResult['correct'], isFalse);
+  });
+
+  // ── leaderboard event ────────────────────────────────────────────────────
+
+  test('leaderboard event changes phase to leaderboard and stores board', () {
+    provider.connect('123456', 'Alice');
+    fakeSocket.serverEmit('leaderboard', {
+      'leaderboard': [
+        {'name': 'Alice', 'points': 850, 'rank': 1},
+        {'name': 'Bob', 'points': 500, 'rank': 2},
+      ],
+    });
+
+    expect(provider.phase, equals('leaderboard'));
+    expect(provider.leaderboard, hasLength(2));
+    expect((provider.leaderboard[0] as Map)['name'], equals('Alice'));
+  });
+
+  // ── game_ended event ─────────────────────────────────────────────────────
+
+  test('game_ended event changes phase to ended', () {
+    provider.connect('123456', 'Alice');
+    fakeSocket.serverEmit('game_ended', {
+      'leaderboard': [
+        {'name': 'Alice', 'points': 850, 'rank': 1},
+      ],
+    });
+
+    expect(provider.phase, equals('ended'));
+    expect(provider.leaderboard, hasLength(1));
+    expect((provider.leaderboard[0] as Map)['name'], equals('Alice'));
+  });
+
+  // ── disconnect ───────────────────────────────────────────────────────────
+
+  test('disconnect resets all state', () {
+    provider.connect('123456', 'Alice');
+    fakeSocket.serverEmit('answer_result', {'correct': true, 'points': 500, 'totalPoints': 500});
+    provider.disconnect();
+
+    expect(provider.phase, equals('home'));
+    expect(provider.gamePin, equals(''));
+    expect(provider.playerName, equals(''));
+    expect(provider.myPoints, equals(0));
+  });
+
+  // ── emitAnswer ───────────────────────────────────────────────────────────
+
+  test('emitAnswer sends player_answer with correct fields', () {
+    provider.connect('123456', 'Alice');
+    // Simulate being in question phase
+    fakeSocket.serverEmit('question', {
+      'questionIndex': 1,
+      'text': 'Q',
+      'options': ['A', 'B', 'C', 'D'],
+      'timeLimit': 20,
+      'totalQuestions': 2,
+      'correctIndex': 0,
+    });
+
+    provider.emitAnswer(1, 2);
+
+    expect(fakeSocket.didEmit('player_answer'), isTrue);
+    final data = fakeSocket.emittedDataFor('player_answer') as Map;
+    expect(data['gamePin'], equals('123456'));
+    expect(data['questionIndex'], equals(1));
+    expect(data['optionIndex'], equals(2));
+  });
+}

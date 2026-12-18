@@ -141,7 +141,7 @@ class LeaderboardScreen extends StatelessWidget {
             rank: 2,
             blockHeight: 70,
             medalColor: KahootColors.silver,
-            isMe: (board[1] as Map)['playerName']?.toString() == myName,
+            isMe: (board[1] as Map)['name']?.toString() == myName,
           ),
         const SizedBox(width: 8),
         _PodiumSlot(
@@ -149,7 +149,7 @@ class LeaderboardScreen extends StatelessWidget {
           rank: 1,
           blockHeight: 100,
           medalColor: KahootColors.gold,
-          isMe: (board[0] as Map)['playerName']?.toString() == myName,
+          isMe: (board[0] as Map)['name']?.toString() == myName,
         ),
         const SizedBox(width: 8),
         if (board.length >= 3)
@@ -158,7 +158,7 @@ class LeaderboardScreen extends StatelessWidget {
             rank: 3,
             blockHeight: 55,
             medalColor: KahootColors.bronze,
-            isMe: (board[2] as Map)['playerName']?.toString() == myName,
+            isMe: (board[2] as Map)['name']?.toString() == myName,
           ),
       ],
     );
@@ -167,7 +167,7 @@ class LeaderboardScreen extends StatelessWidget {
   // ── rank row (4th place and below) ───────────────────────────────────────
 
   Widget _buildRankRow(Map entry, int rank, String myName) {
-    final name = entry['playerName']?.toString() ?? '';
+    final name = entry['name']?.toString() ?? '';
     final points = (entry['points'] ?? 0) as num;
     final isMe = name == myName;
 
@@ -233,7 +233,7 @@ class _PodiumSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = entry['playerName']?.toString() ?? '';
+    final name = entry['name']?.toString() ?? '';
     final points = (entry['points'] ?? 0) as num;
 
     final String medal = switch (rank) {

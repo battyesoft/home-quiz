@@ -1,9 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../config.dart';
+import '../utils/socket_client.dart';
+import '../utils/real_socket_client.dart';
+
+/// Creates the production socket.  Injecting a different factory in tests
+/// avoids the need to connect to a real server.
+typedef SocketClientFactory = SocketClient Function(
+    String url, Map<String, dynamic> opts);
 
 class GameProvider extends ChangeNotifier {
-  // State
+  // ── State ────────────────────────────────────────────────────────────────
   String phase = 'home'; // home | waiting | question | answered | result | leaderboard | ended
   String gamePin = '';
   String playerName = '';
@@ -12,7 +19,19 @@ class GameProvider extends ChangeNotifier {
   int myPoints = 0;
   List<dynamic> leaderboard = [];
 
-  io.Socket? _socket;
+  // ── Internals ────────────────────────────────────────────────────────────
+  SocketClient? _socket;
+  final SocketClientFactory _socketFactory;
+
+  GameProvider({SocketClientFactory? socketFactory})
+      : _socketFactory = socketFactory ?? _defaultFactory;
+
+  static SocketClient _defaultFactory(String url, Map<String, dynamic> opts) {
+    final socket = io.io(url, opts);
+    return RealSocketClient(socket);
+  }
+
+  // ── Public API ───────────────────────────────────────────────────────────
 
   void connect(String pin, String name) {
     gamePin = pin;
@@ -20,14 +39,14 @@ class GameProvider extends ChangeNotifier {
     phase = 'waiting';
     notifyListeners();
 
-    _socket = io.io(kServerUrl, <String, dynamic>{
+    _socket = _socketFactory(kServerUrl, <String, dynamic>{
       'transports': ['websocket'],
       'autoConnect': false,
     });
 
-    _socket!.connect();
-
-    _socket!.onConnect((_) {
+    // Register all handlers before connecting so the 'connect' event (which
+    // triggers player_join) always fires after the handlers are in place.
+    _socket!.on('connect', (_) {
       _socket!.emit('player_join', {'gamePin': pin, 'playerName': name});
     });
 
@@ -61,6 +80,10 @@ class GameProvider extends ChangeNotifier {
       phase = 'ended';
       notifyListeners();
     });
+
+    // Connect last — the 'connect' handler above fires when the connection
+    // is established (or immediately in test fakes).
+    _socket!.connect();
   }
 
   void emitAnswer(int questionIndex, int optionIndex) {
@@ -71,7 +94,21 @@ class GameProvider extends ChangeNotifier {
     });
   }
 
-  /// For unit tests only: simulate receiving a socket event without a real connection.
+  void disconnect() {
+    _socket?.disconnect();
+    _socket = null;
+    phase = 'home';
+    gamePin = '';
+    playerName = '';
+    currentQuestion = {};
+    lastAnswerResult = {};
+    myPoints = 0;
+    leaderboard = [];
+    notifyListeners();
+  }
+
+  /// For unit tests only: simulate receiving a socket event without a real
+  /// connection.  Calls the same state-mutation logic as the real handlers.
   @visibleForTesting
   void processSocketEvent(String event, dynamic data) {
     switch (event) {
@@ -101,19 +138,6 @@ class GameProvider extends ChangeNotifier {
         notifyListeners();
         break;
     }
-  }
-
-  void disconnect() {
-    _socket?.disconnect();
-    _socket = null;
-    phase = 'home';
-    gamePin = '';
-    playerName = '';
-    currentQuestion = {};
-    lastAnswerResult = {};
-    myPoints = 0;
-    leaderboard = [];
-    notifyListeners();
   }
 
   @override
