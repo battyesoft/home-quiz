@@ -37,6 +37,21 @@ export default function PlayerGame() {
     }
   }, [])
 
+  // Re-emit player_join on every socket reconnect so room membership is
+  // restored after a brief network drop or socket session expiry.
+  // The backend handles the reconnect path gracefully (finds existing player
+  // by name and updates socket_id); if the game is already active it silently
+  // rejects the join via an error event which we don't need to surface here.
+  useEffect(() => {
+    const onReconnect = () => {
+      if (gamePin && playerName) {
+        socket.emit('player_join', { gamePin, playerName })
+      }
+    }
+    socket.on('connect', onReconnect)
+    return () => socket.off('connect', onReconnect)
+  }, [gamePin, playerName])
+
   useEffect(() => {
     const onQuestion = (data) => {
       clearInterval(timerRef.current)

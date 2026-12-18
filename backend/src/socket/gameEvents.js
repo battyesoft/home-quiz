@@ -53,10 +53,12 @@ function registerGameEvents(io) {
         db.prepare('UPDATE players SET socket_id = ? WHERE id = ?').run(socket.id, existing.id);
         socket.join(gamePin);
         socket.emit('joined', { playerId: existing.id, gamePin, playerName });
-        const allPlayers = db
-          .prepare('SELECT id, name, avatar FROM players WHERE game_id = ? ORDER BY rowid ASC')
+        // Only send currently-connected players; a disconnected player (socket_id = '')
+        // should not appear in the lobby until they reconnect.
+        const connectedPlayers = db
+          .prepare("SELECT id, name, avatar FROM players WHERE game_id = ? AND socket_id != '' ORDER BY rowid ASC")
           .all(game.id);
-        io.to(gamePin).emit('player_joined', { playerName, count: allPlayers.length, players: allPlayers });
+        io.to(gamePin).emit('player_joined', { playerName, count: connectedPlayers.length, players: connectedPlayers });
         return;
       }
 
@@ -252,9 +254,31 @@ function registerGameEvents(io) {
     //  disconnect                                                          //
     // ------------------------------------------------------------------ //
     socket.on('disconnect', () => {
-      // Update socket_id to empty so player can rejoin
       const db = getDb();
+
+      // Look up which waiting game this player was in BEFORE clearing socket_id,
+      // so we can notify the host with an updated connected-player list.
+      const record = db
+        .prepare(
+          `SELECT p.id AS playerId, g.pin, g.id AS gameId
+             FROM players p
+             JOIN games g ON p.game_id = g.id
+            WHERE p.socket_id = ? AND g.state = 'waiting'`
+        )
+        .get(socket.id);
+
+      // Clear socket_id so the player can rejoin
       db.prepare("UPDATE players SET socket_id = '' WHERE socket_id = ?").run(socket.id);
+
+      // Notify the room with the updated list of still-connected players
+      if (record) {
+        const connectedPlayers = db
+          .prepare(
+            "SELECT id, name, avatar FROM players WHERE game_id = ? AND socket_id != '' ORDER BY rowid ASC"
+          )
+          .all(record.gameId);
+        io.to(record.pin).emit('player_joined', { players: connectedPlayers });
+      }
     });
   });
 }

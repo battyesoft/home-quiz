@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../config.dart';
 import '../utils/socket_client.dart';
@@ -9,7 +10,7 @@ import '../utils/real_socket_client.dart';
 typedef SocketClientFactory = SocketClient Function(
     String url, Map<String, dynamic> opts);
 
-class GameProvider extends ChangeNotifier {
+class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   // ── State ────────────────────────────────────────────────────────────────
   String phase = 'home'; // home | waiting | question | answered | result | leaderboard | ended
   String gamePin = '';
@@ -25,11 +26,38 @@ class GameProvider extends ChangeNotifier {
   final SocketClientFactory _socketFactory;
 
   GameProvider({SocketClientFactory? socketFactory})
-      : _socketFactory = socketFactory ?? _defaultFactory;
+      : _socketFactory = socketFactory ?? _defaultFactory {
+    // Register for lifecycle events so we can reconnect when the app resumes
+    // from background and the WebSocket has been closed by Android.
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   static SocketClient _defaultFactory(String url, Map<String, dynamic> opts) {
     final socket = io.io(url, opts);
     return RealSocketClient(socket);
+  }
+
+  // ── Lifecycle ────────────────────────────────────────────────────────────
+
+  /// Called by Flutter when the app lifecycle state changes.
+  /// On [AppLifecycleState.resumed] we force a reconnect if the WebSocket
+  /// dropped while the app was in background (Android is aggressive about
+  /// killing network connections for backgrounded apps).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _reconnectIfNeeded();
+    }
+  }
+
+  /// Re-opens the socket connection when we are in a game but the connection
+  /// has dropped.  The existing 'connect' handler on the socket re-emits
+  /// player_join automatically once the connection is established.
+  void _reconnectIfNeeded() {
+    if (_socket == null || phase == 'home') return;
+    if (!_socket!.isConnected) {
+      _socket!.connect();
+    }
   }
 
   // ── Public API ───────────────────────────────────────────────────────────
@@ -154,6 +182,7 @@ class GameProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _socket?.disconnect();
     super.dispose();
   }

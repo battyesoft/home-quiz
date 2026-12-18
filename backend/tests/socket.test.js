@@ -281,3 +281,78 @@ test('duplicate player_answer for same question index is ignored', async () => {
   await new Promise((r) => setTimeout(r, 300));
   expect(gotSecondResult).toBe(false);
 });
+
+test('host sees empty player list when player disconnects in lobby', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+
+  // Player joins — register host listener BEFORE emitting to avoid a race
+  const firstJoin = waitFor(hostSocket, 'player_joined');
+  playerSocket.emit('player_join', { gamePin, playerName: 'Eve' });
+  await waitFor(playerSocket, 'joined');
+  const fj = await firstJoin;
+  expect(fj.players).toHaveLength(1);
+
+  // Player disconnects — host should receive updated list with 0 players
+  const updateOnDisconnect = waitFor(hostSocket, 'player_joined');
+  playerSocket.disconnect();
+  playerSocket = null;
+
+  const update = await updateOnDisconnect;
+  expect(update.players).toHaveLength(0);
+});
+
+test('player reconnect reuses same DB record and shows only connected players', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+
+  // First join — register host listener BEFORE emitting to avoid a race
+  const firstJoin = waitFor(hostSocket, 'player_joined');
+  playerSocket.emit('player_join', { gamePin, playerName: 'Frank' });
+  await waitFor(playerSocket, 'joined');
+  await firstJoin;
+
+  // Player disconnects
+  const disconnectUpdate = waitFor(hostSocket, 'player_joined');
+  playerSocket.disconnect();
+  playerSocket = null;
+  const du = await disconnectUpdate;
+  expect(du.players).toHaveLength(0);
+
+  // Player reconnects with same name
+  const reconnectSocket = connect('player2');
+  await new Promise((r) => reconnectSocket.on('connect', r));
+  playerSocket = reconnectSocket;
+
+  // Register the host listener BEFORE emitting so we don't miss the event
+  const rejoinedOnHost = waitFor(hostSocket, 'player_joined');
+  reconnectSocket.emit('player_join', { gamePin, playerName: 'Frank' });
+  await waitFor(reconnectSocket, 'joined');
+
+  const rh = await rejoinedOnHost;
+  expect(rh.players).toHaveLength(1);
+  expect(rh.players[0].name).toBe('Frank');
+
+  // DB should have exactly one player record for 'Frank', not two
+  const { body: gameData } = await request(app).get(`/api/games/${gamePin}`);
+  const frankPlayers = gameData.players.filter((p) => p.name === 'Frank');
+  expect(frankPlayers).toHaveLength(1);
+});

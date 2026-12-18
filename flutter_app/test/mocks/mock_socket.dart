@@ -11,9 +11,14 @@ class MockSocket extends Mock implements SocketClient {}
 ///    GameProvider's player_join emission fires synchronously in tests
 ///  - records every [emit] call for assertion
 ///  - exposes [serverEmit] so tests can push events as the server would
+///  - exposes [connected] so tests can control reconnect behavior
 class FakeSocketClient extends Fake implements SocketClient {
   final _handlers = <String, Function>{};
   final _emitted = <MapEntry<String, dynamic>>[];
+
+  /// Controls what [isConnected] returns. Set to false in tests to simulate
+  /// a dropped connection and verify that reconnect logic fires correctly.
+  bool connected = false;
 
   @override
   void on(String event, Function handler) {
@@ -24,6 +29,7 @@ class FakeSocketClient extends Fake implements SocketClient {
   /// an instant successful connection — no network required.
   @override
   void connect() {
+    connected = true;
     _handlers['connect']?.call(null);
   }
 
@@ -34,8 +40,12 @@ class FakeSocketClient extends Fake implements SocketClient {
 
   @override
   void disconnect() {
+    connected = false;
     _handlers.clear();
   }
+
+  @override
+  bool get isConnected => connected;
 
   // ── Test helpers ─────────────────────────────────────────────────────────
 

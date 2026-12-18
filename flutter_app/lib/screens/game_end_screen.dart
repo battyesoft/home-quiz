@@ -78,7 +78,7 @@ class GameEndScreen extends StatelessWidget {
                         itemBuilder: (_, index) {
                           final entry = board[index] as Map;
                           final name =
-                              entry['playerName']?.toString() ?? '';
+                              entry['name']?.toString() ?? '';
                           final points = (entry['points'] ?? 0) as num;
                           final isMe = name == myName;
 
