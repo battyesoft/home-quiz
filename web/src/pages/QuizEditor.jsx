@@ -109,6 +109,17 @@ export default function QuizEditor() {
     setActiveIdx(newIdx)
   }
 
+  const deleteQuestion = (idx) => {
+    if (!window.confirm(`Delete question ${idx + 1}? This cannot be undone.`)) return
+    setQuestions(qs => {
+      const updated = qs.filter((_, i) => i !== idx)
+      // Keep at least one question
+      if (updated.length === 0) return [EMPTY_QUESTION()]
+      return updated
+    })
+    setActiveIdx(prev => Math.min(prev, Math.max(0, idx - 1)))
+  }
+
   const handleImageUpload = async (file) => {
     if (!savedId) {
       setError('Save the quiz title first before uploading images.')
@@ -247,6 +258,14 @@ export default function QuizEditor() {
                 aria-label="Clone question"
               >
                 ⧉
+              </button>
+              <button
+                className="kq-sidebar-delete-btn"
+                onClick={e => { e.stopPropagation(); deleteQuestion(i) }}
+                title="Delete question"
+                aria-label="Delete question"
+              >
+                🗑
               </button>
             </button>
           ))}
