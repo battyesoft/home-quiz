@@ -14,9 +14,15 @@ const { io } = require('socket.io-client');
 const BACKEND = process.env.CI
   ? 'http://localhost:3001'       // in CI, tests run on the same host as Docker
   : 'http://localhost:3001';      // locally, same
-const ADB = process.env.ADB_DEVICE
-  ? `${process.env.HOME}/Library/Android/sdk/platform-tools/adb -s ${process.env.ADB_DEVICE}`
+const ADB_BIN = process.env.ANDROID_HOME
+  // CI (GitHub Actions) sets ANDROID_HOME to the SDK root
+  ? `${process.env.ANDROID_HOME}/platform-tools/adb`
+  // Local macOS dev path
   : `${process.env.HOME}/Library/Android/sdk/platform-tools/adb`;
+
+const ADB = process.env.ADB_DEVICE
+  ? `${ADB_BIN} -s ${process.env.ADB_DEVICE}`
+  : ADB_BIN;
 
 // ── ADB helpers ─────────────────────────────────────────────────────────────
 
@@ -29,10 +35,7 @@ function adb(cmd) {
 }
 
 function getConnectedDevice() {
-  const output = execSync(
-    `${process.env.HOME}/Library/Android/sdk/platform-tools/adb devices`,
-    { encoding: 'utf8' }
-  );
+  const output = execSync(`${ADB_BIN} devices`, { encoding: 'utf8' });
   const lines = output.split('\n').filter(l => l.includes('\tdevice'));
   return lines.length > 0 ? lines[0].split('\t')[0].trim() : null;
 }
