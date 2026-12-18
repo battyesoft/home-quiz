@@ -51,6 +51,19 @@ jobs:
             sleep 2
           done
 
+      # ── Seed the database with a test quiz ───────────────────────────────────
+      # device.test.js uses createGame(quizId=1) which assumes quiz id=1 exists.
+      # The Docker backend starts with an empty database, so we seed it here.
+      - name: Seed test database
+        run: |
+          quiz_id=$(curl -sf -X POST http://localhost:3001/api/quizzes \
+            -H 'Content-Type: application/json' \
+            -d '{"title":"Device Test Quiz"}' | jq -r '.id')
+          echo "Seeded quiz id: $quiz_id"
+          curl -sf -X POST "http://localhost:3001/api/quizzes/${quiz_id}/questions" \
+            -H 'Content-Type: application/json' \
+            -d '{"text":"Test question","timeLimit":20,"options":[{"text":"Correct","isCorrect":true},{"text":"Wrong 1","isCorrect":false},{"text":"Wrong 2","isCorrect":false},{"text":"Wrong 3","isCorrect":false}]}'
+
       # ── Cache Gradle dependencies ───────────────────────────────────────────
       - name: Cache Gradle dependencies
         uses: actions/cache@v4

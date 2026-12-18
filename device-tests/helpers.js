@@ -43,7 +43,7 @@ function getConnectedDevice() {
 function launchApp() {
   adb('shell am force-stop com.battyesoft.home_quiz');
   adb('shell am start -n com.battyesoft.home_quiz/.MainActivity');
-  sleep(2000);
+  sleep(5000); // give the Flutter app time to load past splash screen in CI
 }
 
 function tapJoin(nameY, pinY, joinY) {
