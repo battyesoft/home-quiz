@@ -148,6 +148,10 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       }
       phase = 'ended';
       notifyListeners();
+      // Disconnect immediately so socket.io auto-reconnect doesn't try to
+      // re-emit player_join to the now-ended game on the next wake.
+      _socket?.disconnect();
+      _socket = null;
     });
 
     // Connect last — the 'connect' handler above fires when the connection
