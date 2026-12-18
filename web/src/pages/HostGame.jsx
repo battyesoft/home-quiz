@@ -120,14 +120,14 @@ export default function HostGame() {
 
       <div style={{ marginBottom: '1.5rem' }}>
         <QRCodeSVG
-          value={`http://localhost:5173/play?pin=${gamePin}`}
+          value={`http://${window.location.hostname}:${window.location.port || '3000'}/play?pin=${gamePin}`}
           size={180}
           bgColor="#2d2d4e"
           fgColor="#fff"
           style={{ borderRadius: '12px', padding: '12px', background: '#2d2d4e' }}
         />
         <p style={{ marginTop: '0.5rem', fontSize: '0.85rem', color: '#aaa' }}>
-          Scan to join: http://localhost:5173/play?pin={gamePin}
+          Scan to join: http://{window.location.hostname}:{window.location.port || '3000'}/play?pin={gamePin}
         </p>
       </div>
 

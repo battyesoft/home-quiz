@@ -39,6 +39,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _nameController = TextEditingController();
   final _pinController = TextEditingController();
+  String? _scannedServerUrl; // server URL extracted from QR code
 
   @override
   void dispose() {
@@ -55,7 +56,16 @@ class _HomeScreenState extends State<HomeScreen> {
     if (result != null && mounted) {
       final uri = Uri.tryParse(result);
       final pin = uri?.queryParameters['pin'] ?? result;
-      setState(() => _pinController.text = pin);
+      // Extract the server URL from the QR hostname so the app works on any network
+      if (uri != null && uri.host.isNotEmpty) {
+        setState(() {
+          _pinController.text = pin;
+          _scannedServerUrl = 'http://${uri.host}:3001';
+        });
+      } else {
+        setState(() => _pinController.text = pin);
+      }
+
     }
   }
 
@@ -69,7 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final provider = context.read<GameProvider>();
-    provider.connect(pin, name);
+    provider.connect(pin, name, serverUrl: _scannedServerUrl);
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const WaitingScreen()),

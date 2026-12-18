@@ -39,13 +39,14 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void connect(String pin, String name) {
+  void connect(String pin, String name, {String? serverUrl}) {
     gamePin = pin;
     playerName = name;
     phase = 'waiting';
     notifyListeners();
 
-    _socket = _socketFactory(kServerUrl, <String, dynamic>{
+    final url = serverUrl ?? kServerUrl;
+    _socket = _socketFactory(url, <String, dynamic>{
       'transports': ['websocket'],
       'autoConnect': false,
     });
