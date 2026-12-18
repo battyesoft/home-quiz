@@ -15,7 +15,7 @@ class _QuestionScreenState extends State<QuestionScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _timerCtrl;
   late final num _timeLimit;
-  bool _answered = false;
+  int? _chosen;
 
   static const List<IconData> _icons = [
     Icons.change_history, // ▲
@@ -42,14 +42,13 @@ class _QuestionScreenState extends State<QuestionScreen>
   }
 
   Future<void> _submitAnswer(int optionIndex) async {
-    if (_answered) return;
-    setState(() => _answered = true);
+    if (_chosen != null) return;
+    setState(() => _chosen = optionIndex);
     final provider = context.read<GameProvider>();
     final questionIndex =
         (provider.currentQuestion['questionIndex'] ?? 0) as num;
     provider.emitAnswer(questionIndex.toInt(), optionIndex);
-    // Brief pause so the "Answered!" overlay is visible before navigating.
-    await Future.delayed(const Duration(milliseconds: 700));
+    await Future.delayed(const Duration(milliseconds: 500));
     if (mounted) {
       Navigator.pushReplacement(
         context,
@@ -58,270 +57,165 @@ class _QuestionScreenState extends State<QuestionScreen>
     }
   }
 
-  // ── header ──────────────────────────────────────────────────────────────
-
-  Widget _buildHeader(int questionIndex) {
-    return Container(
-      color: KahootColors.questionHeader,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              'Question ${questionIndex + 1}',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-              ),
-            ),
-          ),
-          const Spacer(),
-          AnimatedBuilder(
-            animation: _timerCtrl,
-            builder: (_, _) {
-              final remaining =
-                  ((_timeLimit * (1.0 - _timerCtrl.value)).ceil())
-                      .clamp(0, _timeLimit.toInt());
-              return Text(
-                '$remaining',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 32,
-                  fontWeight: FontWeight.w900,
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── timer bar ────────────────────────────────────────────────────────────
-
-  Widget _buildTimerBar() {
-    return AnimatedBuilder(
-      animation: _timerCtrl,
-      builder: (_, _) {
-        final fraction = 1.0 - _timerCtrl.value;
-        final Color barColor;
-        if (fraction > 0.5) {
-          barColor = KahootColors.answerGreen;
-        } else if (fraction > 0.25) {
-          barColor = KahootColors.answerYellow;
-        } else {
-          barColor = KahootColors.answerRed;
-        }
-        return LinearProgressIndicator(
-          value: fraction,
-          backgroundColor: Colors.white.withValues(alpha: 0.2),
-          valueColor: AlwaysStoppedAnimation<Color>(barColor),
-          minHeight: 10,
-        );
-      },
-    );
-  }
-
-  // ── question card ────────────────────────────────────────────────────────
-
-  Widget _buildQuestionCard(String text, String imageUrl) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.15),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: KahootColors.textDark,
-              height: 1.4,
-            ),
-          ),
-          if (imageUrl.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.network(
-                imageUrl,
-                height: 150,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // ── answer button ────────────────────────────────────────────────────────
-
-  Widget _buildAnswerButton(int i, List<String> options) {
-    if (i >= options.length) return const SizedBox.shrink();
-
-    final color = KahootColors.answerColors[i];
-    final isDisabled = _answered;
-
-    return SizedBox(
-      height: 90,
-      child: ElevatedButton(
-        onPressed: isDisabled ? null : () => _submitAnswer(i),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          disabledBackgroundColor: color.withValues(alpha: 0.45),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          elevation: 3,
-        ),
-        child: Row(
-          children: [
-            Icon(_icons[i], color: Colors.white, size: 22),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                options[i],
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── answered overlay ─────────────────────────────────────────────────────
-
-  Widget _buildAnsweredOverlay() {
-    return Positioned.fill(
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 12,
-                ),
-              ],
-            ),
-            child: const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.check_circle_rounded,
-                  color: KahootColors.answerGreen,
-                  size: 48,
-                ),
-                SizedBox(height: 8),
-                Text(
-                  'Answered!',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: KahootColors.textDark,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ── build ────────────────────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
     final question = provider.currentQuestion;
-    final text = question['text'] as String? ?? '';
-    final imageUrl = question['imageUrl'] as String? ?? '';
-    final options = (question['options'] as List?)?.cast<String>() ?? [];
     final questionIndex = (question['questionIndex'] ?? 0) as num;
+    final totalQuestions = (question['totalQuestions'] ?? 1) as num;
+    final answered = _chosen != null;
 
     return Scaffold(
-      backgroundColor: KahootColors.questionHeader,
+      backgroundColor: const Color(0xFF1a1a2e),
       body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Dark header: question number + countdown
-            _buildHeader(questionIndex.toInt()),
-            // Animated timer bar
-            _buildTimerBar(),
-            // Question text card
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: _buildQuestionCard(text, imageUrl),
+            // ── thin timer bar ──────────────────────────────────────────
+            AnimatedBuilder(
+              animation: _timerCtrl,
+              builder: (_, _) {
+                final fraction = 1.0 - _timerCtrl.value;
+                final Color barColor;
+                if (fraction > 0.5) {
+                  barColor = KahootColors.answerGreen;
+                } else if (fraction > 0.25) {
+                  barColor = KahootColors.answerYellow;
+                } else {
+                  barColor = KahootColors.answerRed;
+                }
+                return LinearProgressIndicator(
+                  value: fraction,
+                  backgroundColor: Colors.white12,
+                  valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                  minHeight: 8,
+                );
+              },
             ),
-            const Spacer(),
-            // 2×2 answer grid with optional "Answered!" overlay
+            // ── question number indicator ───────────────────────────────
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Stack(
-                children: [
-                  Column(
-                    children: [
-                      Row(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                'Question ${questionIndex.toInt() + 1} of ${totalQuestions.toInt()}',
+                style: const TextStyle(
+                  color: Colors.white54,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+            // ── 4 big answer buttons filling the rest of the screen ─────
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Row(
                         children: [
-                          Expanded(child: _buildAnswerButton(0, options)),
+                          _AnswerTile(
+                            index: 0,
+                            icon: _icons[0],
+                            color: KahootColors.answerColors[0],
+                            enabled: !answered,
+                            chosen: _chosen == 0,
+                            onTap: () => _submitAnswer(0),
+                          ),
                           const SizedBox(width: 10),
-                          Expanded(child: _buildAnswerButton(1, options)),
+                          _AnswerTile(
+                            index: 1,
+                            icon: _icons[1],
+                            color: KahootColors.answerColors[1],
+                            enabled: !answered,
+                            chosen: _chosen == 1,
+                            onTap: () => _submitAnswer(1),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Row(
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: Row(
                         children: [
-                          Expanded(child: _buildAnswerButton(2, options)),
+                          _AnswerTile(
+                            index: 2,
+                            icon: _icons[2],
+                            color: KahootColors.answerColors[2],
+                            enabled: !answered,
+                            chosen: _chosen == 2,
+                            onTap: () => _submitAnswer(2),
+                          ),
                           const SizedBox(width: 10),
-                          Expanded(child: _buildAnswerButton(3, options)),
+                          _AnswerTile(
+                            index: 3,
+                            icon: _icons[3],
+                            color: KahootColors.answerColors[3],
+                            enabled: !answered,
+                            chosen: _chosen == 3,
+                            onTap: () => _submitAnswer(3),
+                          ),
                         ],
                       ),
-                    ],
-                  ),
-                  if (_answered) _buildAnsweredOverlay(),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Individual answer tile ───────────────────────────────────────────────────
+
+class _AnswerTile extends StatelessWidget {
+  final int index;
+  final IconData icon;
+  final Color color;
+  final bool enabled;
+  final bool chosen;
+  final VoidCallback onTap;
+
+  const _AnswerTile({
+    required this.index,
+    required this.icon,
+    required this.color,
+    required this.enabled,
+    required this.chosen,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: enabled ? onTap : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          decoration: BoxDecoration(
+            color: enabled
+                ? color
+                : chosen
+                    ? color
+                    : color.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: color.withValues(alpha: enabled ? 0.4 : 0.1),
+                blurRadius: 8,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Center(
+            child: Icon(
+              icon,
+              color: Colors.white.withValues(alpha: enabled || chosen ? 1.0 : 0.4),
+              size: 56,
+            ),
+          ),
         ),
       ),
     );
