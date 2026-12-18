@@ -128,6 +128,8 @@ function registerGameEvents(io) {
 
     // ------------------------------------------------------------------ //
     //  host_next_question { gamePin }                                      //
+    //  First press → emit leaderboard to all                               //
+    //  Second press → emit next question (or end game)                     //
     // ------------------------------------------------------------------ //
     socket.on('host_next_question', ({ gamePin } = {}) => {
       if (!gamePin) return;
@@ -139,6 +141,25 @@ function registerGameEvents(io) {
         .prepare('SELECT COUNT(*) AS c FROM questions WHERE quiz_id = ?')
         .get(game.quiz_id).c;
 
+      const timer = gameTimers.get(gamePin) || {};
+
+      if (!timer.showingLeaderboard) {
+        // First press: show leaderboard
+        const players = db
+          .prepare('SELECT name, total_points FROM players WHERE game_id = ? ORDER BY total_points DESC')
+          .all(game.id);
+        const leaderboard = players.map((p, i) => ({
+          name: p.name,
+          points: p.total_points,
+          rank: i + 1,
+        }));
+        io.to(gamePin).emit('leaderboard', { players: leaderboard, questionIndex: game.current_question_index });
+        gameTimers.set(gamePin, { ...timer, showingLeaderboard: true });
+        return;
+      }
+
+      // Second press: advance to next question or end game
+      gameTimers.set(gamePin, { ...timer, showingLeaderboard: false });
       const nextIndex = game.current_question_index + 1;
 
       if (nextIndex < totalQuestions) {
