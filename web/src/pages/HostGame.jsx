@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { socket } from '../socket'
-import { startDemoPlayers } from '../demoPlayers'
 
 const BG_COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
 const ICONS      = ['▲', '◆', '●', '■']
 
+const PREVIEW_PLAYERS = [
+  { name: 'Alice', avatar: '🦁' },
+  { name: 'Bob',   avatar: '🐯' },
+  { name: 'Carol', avatar: '🦊' },
+  { name: 'Dave',  avatar: '🐸' },
+  { name: 'Eve',   avatar: '🐧' },
+]
+
 export default function HostGame() {
   const { quizId } = useParams()
-  const [searchParams] = useSearchParams()
-  const isDemo = searchParams.get('demo') === 'true'
   const navigate = useNavigate()
-  const demoCleanupRef = useRef(null)
+  const fakePlayers = useRef([])
 
   const [phase, setPhase]                   = useState('lobby')
   const [gamePin, setGamePin]               = useState(null)
@@ -78,19 +83,6 @@ export default function HostGame() {
     reconnectOrCreate()
   }, [quizId])
 
-  // In demo mode: once we have a game PIN, connect 5 simulated players
-  useEffect(() => {
-    if (!isDemo || !gamePin) return;
-    // Small delay so the host socket has time to join the room first
-    const t = setTimeout(() => {
-      demoCleanupRef.current = startDemoPlayers(gamePin);
-    }, 800);
-    return () => {
-      clearTimeout(t);
-      demoCleanupRef.current?.();
-    };
-  }, [isDemo, gamePin])
-
   // Socket listeners
   useEffect(() => {
     // Re-join the game room whenever the socket (re)connects.
@@ -134,12 +126,14 @@ export default function HostGame() {
     }
     const onLeaderboard = ({ leaderboard: lb }) => {
       clearInterval(timerRef.current)
-      setLeaderboard(lb || [])
+      const combined = [...(lb || []), ...fakePlayers.current].sort((a, b) => b.score - a.score)
+      setLeaderboard(combined)
       setPhase('leaderboard')
     }
     const onGameEnded = ({ leaderboard: lb }) => {
       clearInterval(timerRef.current)
-      setLeaderboard(lb || [])
+      const combined = [...(lb || []), ...fakePlayers.current].sort((a, b) => b.score - a.score)
+      setLeaderboard(combined)
       setPhase('ended')
       // Clear stored PIN so the next visit creates a fresh game
       sessionStorage.removeItem(`homeQuizGamePin_${quizId}`)
@@ -165,7 +159,20 @@ export default function HostGame() {
     }
   }, [gamePin])
 
-  const startGame    = () => socket.emit('host_start_game',    { gamePin })
+  const startGame = () => {
+    if (players.length === 0) {
+      // No real players — inject 5 preview players with random scores so the
+      // leaderboard layout has something to show. Scores are pre-generated once
+      // and merged into every leaderboard event (they don't answer questions).
+      const fake = PREVIEW_PLAYERS.map(p => ({
+        ...p,
+        score: Math.floor(Math.random() * 5000) + 500,
+      })).sort((a, b) => b.score - a.score)
+      fakePlayers.current = fake
+      setPlayers(fake.map(p => `${p.avatar} ${p.name}`))
+    }
+    socket.emit('host_start_game', { gamePin })
+  }
   const nextQuestion = () => socket.emit('host_next_question', { gamePin })
 
   // ── Error / loading ──────────────────────────────────────────────────────
@@ -186,7 +193,6 @@ export default function HostGame() {
   if (phase === 'lobby') return (
     <div className="page" style={{ textAlign: 'center' }}>
       <h1 className="page-title">
-        {isDemo && <span style={{ background: '#d89e00', color: '#fff', borderRadius: '8px', padding: '0.2rem 0.7rem', fontSize: '0.75rem', fontWeight: 700, marginRight: '0.6rem', verticalAlign: 'middle' }}>DEMO</span>}
         Game Lobby
       </h1>
       <div style={{ background: '#864cbf', borderRadius: '16px', padding: '1.5rem 2rem', display: 'inline-block', marginBottom: '1.5rem' }}>
@@ -223,10 +229,10 @@ export default function HostGame() {
 
       <button className="btn btn-success" style={{ fontSize: '1.2rem', padding: '0.8rem 2.5rem' }}
         onClick={startGame}>
-        {isDemo ? 'Start Demo →' : 'Start Game →'}
+        Start Game →
       </button>
-      {players.length === 0 && !isDemo && (
-        <p style={{ color: '#aaa', marginTop: '0.5rem', fontSize: '0.85rem' }}>No players yet — you can still start to preview the game</p>
+      {players.length === 0 && (
+        <p style={{ color: '#aaa', marginTop: '0.5rem', fontSize: '0.85rem' }}>No players yet — preview players will be added automatically</p>
       )}
       <button
         className="btn btn-secondary"
@@ -500,6 +506,9 @@ export default function HostGame() {
                     <span style={{ fontSize: '1.4rem', fontWeight: 900, minWidth: '2.5rem', textAlign: 'center' }}>
                       {medalEmoji ?? `${i + 1}.`}
                     </span>
+                    {entry.avatar && (
+                      <span style={{ fontSize: '1.6rem', flexShrink: 0 }}>{entry.avatar}</span>
+                    )}
                     <span style={{ flex: 1, fontWeight: i < 3 ? 700 : 400, fontSize: '1rem' }}>
                       {nameVal}
                     </span>
