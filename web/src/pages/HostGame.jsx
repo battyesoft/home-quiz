@@ -3,21 +3,22 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { socket } from '../socket'
 
-const COLOURS = ['answer-red', 'answer-blue', 'answer-yellow', 'answer-green']
-const ICONS   = ['▲', '◆', '●', '■']
+const BG_COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
+const ICONS      = ['▲', '◆', '●', '■']
 
 export default function HostGame() {
   const { quizId } = useParams()
   const navigate = useNavigate()
 
-  const [phase, setPhase] = useState('lobby')   // lobby | question | leaderboard | ended
-  const [gamePin, setGamePin] = useState(null)
-  const [players, setPlayers] = useState([])
+  const [phase, setPhase]                   = useState('lobby')
+  const [gamePin, setGamePin]               = useState(null)
+  const [players, setPlayers]               = useState([])
   const [currentQuestion, setCurrentQuestion] = useState(null)
-  const [answerCount, setAnswerCount] = useState(0)
-  const [leaderboard, setLeaderboard] = useState([])
-  const [timeLeft, setTimeLeft] = useState(0)
-  const [error, setError] = useState(null)
+  const [answerCount, setAnswerCount]       = useState(0)
+  const [answeredPlayers, setAnsweredPlayers] = useState(new Set())
+  const [leaderboard, setLeaderboard]       = useState([])
+  const [timeLeft, setTimeLeft]             = useState(0)
+  const [error, setError]                   = useState(null)
   const timerRef = useRef(null)
 
   // Create game on mount
@@ -39,15 +40,16 @@ export default function HostGame() {
   useEffect(() => {
     const onPlayerJoined = ({ players: pl, playerName }) => {
       if (pl) {
-        setPlayers(pl)
+        setPlayers(pl.map(p => p.name ?? p))
       } else if (playerName) {
-        setPlayers(prev => [...prev, { name: playerName }])
+        setPlayers(prev => [...prev, playerName])
       }
     }
     const onQuestion = (data) => {
       setPhase('question')
       setCurrentQuestion(data)
       setAnswerCount(0)
+      setAnsweredPlayers(new Set())
       clearInterval(timerRef.current)
       setTimeLeft(data.timeLimit ?? 20)
       timerRef.current = setInterval(() => {
@@ -58,6 +60,9 @@ export default function HostGame() {
       }, 1000)
     }
     const onAnswerCount = ({ count }) => setAnswerCount(count)
+    const onPlayerAnswered = ({ playerName }) => {
+      setAnsweredPlayers(prev => new Set([...prev, playerName]))
+    }
     const onLeaderboard = ({ leaderboard: lb }) => {
       clearInterval(timerRef.current)
       setLeaderboard(lb || [])
@@ -69,25 +74,28 @@ export default function HostGame() {
       setPhase('ended')
     }
 
-    socket.on('player_joined', onPlayerJoined)
-    socket.on('question', onQuestion)
-    socket.on('answer_count', onAnswerCount)
-    socket.on('leaderboard', onLeaderboard)
-    socket.on('game_ended', onGameEnded)
+    socket.on('player_joined',   onPlayerJoined)
+    socket.on('question',        onQuestion)
+    socket.on('answer_count',    onAnswerCount)
+    socket.on('player_answered', onPlayerAnswered)
+    socket.on('leaderboard',     onLeaderboard)
+    socket.on('game_ended',      onGameEnded)
 
     return () => {
-      socket.off('player_joined', onPlayerJoined)
-      socket.off('question', onQuestion)
-      socket.off('answer_count', onAnswerCount)
-      socket.off('leaderboard', onLeaderboard)
-      socket.off('game_ended', onGameEnded)
+      socket.off('player_joined',   onPlayerJoined)
+      socket.off('question',        onQuestion)
+      socket.off('answer_count',    onAnswerCount)
+      socket.off('player_answered', onPlayerAnswered)
+      socket.off('leaderboard',     onLeaderboard)
+      socket.off('game_ended',      onGameEnded)
       clearInterval(timerRef.current)
     }
   }, [])
 
-  const startGame = () => socket.emit('host_start_game', { gamePin })
+  const startGame    = () => socket.emit('host_start_game',    { gamePin })
   const nextQuestion = () => socket.emit('host_next_question', { gamePin })
-  const showLeaderboard = () => socket.emit('host_show_leaderboard', { gamePin })
+
+  // ── Error / loading ──────────────────────────────────────────────────────
 
   if (error) return (
     <div className="page">
@@ -99,6 +107,8 @@ export default function HostGame() {
   if (!gamePin) return (
     <div className="page"><p style={{ color: '#aaa' }}>Creating game…</p></div>
   )
+
+  // ── Lobby ────────────────────────────────────────────────────────────────
 
   if (phase === 'lobby') return (
     <div className="page" style={{ textAlign: 'center' }}>
@@ -122,15 +132,13 @@ export default function HostGame() {
       </div>
 
       <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <p style={{ fontWeight: 700, marginBottom: '0.8rem' }}>
-          Players joined: {players.length}
-        </p>
+        <p style={{ fontWeight: 700, marginBottom: '0.8rem' }}>Players joined: {players.length}</p>
         {players.length === 0
           ? <p style={{ color: '#aaa' }}>Waiting for players…</p>
           : <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '0.4rem', justifyContent: 'center' }}>
               {players.map((p, i) => (
                 <li key={i} style={{ background: '#864cbf', borderRadius: '20px', padding: '0.3rem 0.9rem', fontSize: '0.9rem' }}>
-                  {p.avatar ? `${p.avatar} ${p.name}` : (p.name ?? p)}
+                  {p}
                 </li>
               ))}
             </ul>
@@ -141,90 +149,304 @@ export default function HostGame() {
         onClick={startGame} disabled={players.length === 0}>
         Start Game →
       </button>
-      {players.length === 0 && <p style={{ color: '#aaa', marginTop: '0.5rem', fontSize: '0.85rem' }}>Need at least one player to start</p>}
+      {players.length === 0 && (
+        <p style={{ color: '#aaa', marginTop: '0.5rem', fontSize: '0.85rem' }}>Need at least one player to start</p>
+      )}
     </div>
   )
 
+  // ── Question phase ───────────────────────────────────────────────────────
+
   if (phase === 'question' && currentQuestion) {
-    const timeLimit = currentQuestion.timeLimit ?? 20
-    const pct = (timeLeft / timeLimit) * 100
+    const timeLimit  = currentQuestion.timeLimit ?? 20
+    const pct        = (timeLeft / timeLimit) * 100
+    const barColor   = pct > 60 ? '#26890c' : pct > 30 ? '#d89e00' : '#e21b3c'
+    const isLastQ    = currentQuestion.totalQuestions &&
+      (currentQuestion.questionIndex + 1 >= currentQuestion.totalQuestions)
+
     return (
-      <div className="page">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-          <span style={{ fontWeight: 700 }}>Q{currentQuestion.questionIndex + 1}</span>
-          <span style={{ fontSize: '2rem', fontWeight: 900, color: timeLeft <= 5 ? '#e21b3c' : '#fff' }}>
-            {timeLeft}s
-          </span>
-          <span style={{ color: '#aaa' }}>Answers: {answerCount}</span>
+      <div className="hg-question-screen"
+        style={{ background: 'linear-gradient(160deg, #1a1a2e 0%, #2d2d4e 100%)' }}>
+
+        {/* ── Top header ── */}
+        <div style={{ padding: '1rem 1.5rem 0.5rem', flexShrink: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
+            <span style={{
+              background: 'rgba(255,255,255,0.15)',
+              borderRadius: '20px',
+              padding: '0.3rem 1rem',
+              fontWeight: 700,
+              fontSize: '0.9rem',
+            }}>
+              Q{currentQuestion.questionIndex + 1}
+              {currentQuestion.totalQuestions ? ` / ${currentQuestion.totalQuestions}` : ''}
+            </span>
+
+            <span style={{
+              fontSize: '2.5rem',
+              fontWeight: 900,
+              color: timeLeft <= 5 ? '#e21b3c' : '#fff',
+              minWidth: '5rem',
+              textAlign: 'center',
+              transition: 'color 0.3s ease',
+            }}>
+              {timeLeft}s
+            </span>
+
+            <span style={{
+              background: 'rgba(255,255,255,0.1)',
+              borderRadius: '20px',
+              padding: '0.3rem 1rem',
+              fontSize: '0.85rem',
+              color: '#ccc',
+              minWidth: '7rem',
+              textAlign: 'center',
+            }}>
+              {answeredPlayers.size} / {players.length} answered
+            </span>
+          </div>
+
+          {/* Full-width colour-shifting timer bar */}
+          <div style={{ height: '14px', background: 'rgba(255,255,255,0.15)', borderRadius: '7px', overflow: 'hidden' }}>
+            <div style={{
+              height: '100%',
+              width: `${pct}%`,
+              backgroundColor: barColor,
+              borderRadius: '7px',
+              transition: 'width 1s linear, background-color 0.5s ease',
+            }} />
+          </div>
         </div>
 
-        <div className="timer-bar-wrap">
-          <div className="timer-bar-fill" style={{ width: `${pct}%` }} />
-        </div>
+        {/* ── Main body: left content + right sidebar ── */}
+        <div className="hg-main-body">
 
-        <div className="card" style={{ marginBottom: '1rem', textAlign: 'center' }}>
-          <p style={{ fontSize: '1.6rem', fontWeight: 800 }}>{currentQuestion.text}</p>
-          {currentQuestion.imageUrl && (
-            <img src={currentQuestion.imageUrl} alt=""
-              style={{ maxHeight: '200px', maxWidth: '100%', borderRadius: '8px', marginTop: '0.8rem', objectFit: 'contain' }} />
-          )}
-        </div>
+          {/* Left: question text + image + answer grid */}
+          <div style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem', marginBottom: '1rem' }}>
-          {(currentQuestion.options || []).map((opt, i) => {
-            const isCorrect = i === currentQuestion.correctIndex
-            return (
-              <div key={i} className={`btn ${COLOURS[i]}`} style={{
-                display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '1rem',
-                borderRadius: '10px', fontSize: '1rem', fontWeight: 700,
-                border: isCorrect ? '3px solid #fff' : '3px solid transparent',
-                position: 'relative',
+            {/* Question text + optional image (centred, takes remaining height) */}
+            <div style={{
+              flex: '1 1 0',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              padding: '0.5rem',
+              overflow: 'hidden',
+            }}>
+              <p style={{
+                fontSize: 'clamp(1.4rem, 3vw, 2.4rem)',
+                fontWeight: 900,
+                lineHeight: 1.3,
+                margin: 0,
+                maxHeight: '45%',
+                overflow: 'hidden',
               }}>
-                <span style={{ fontSize: '1.2rem' }}>{ICONS[i]}</span>
-                <span style={{ flex: 1 }}>{typeof opt === 'string' ? opt : opt.text}</span>
-                {isCorrect && <span style={{ fontSize: '1.4rem' }}>✓</span>}
-              </div>
-            )
-          })}
+                {currentQuestion.text}
+              </p>
+              {currentQuestion.imageUrl && (
+                <img
+                  src={currentQuestion.imageUrl}
+                  alt=""
+                  style={{
+                    maxWidth: '55%',
+                    maxHeight: '220px',
+                    borderRadius: '12px',
+                    objectFit: 'contain',
+                    marginTop: '0.75rem',
+                  }}
+                />
+              )}
+            </div>
+
+            {/* 2×2 answer grid */}
+            <div style={{
+              flexShrink: 0,
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '0.6rem',
+            }}>
+              {(currentQuestion.options || []).map((opt, i) => {
+                const isCorrect = i === currentQuestion.correctIndex
+                return (
+                  <div key={i} style={{
+                    background: BG_COLOURS[i],
+                    borderRadius: '12px',
+                    padding: '0.75rem 1rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.75rem',
+                    minHeight: '58px',
+                    border: isCorrect ? '3px solid #fff' : '3px solid transparent',
+                    boxShadow: isCorrect ? '0 0 16px rgba(255,255,255,0.25)' : 'none',
+                  }}>
+                    <span style={{ fontSize: '1.4rem', flexShrink: 0, minWidth: '1.6rem', textAlign: 'center' }}>
+                      {ICONS[i]}
+                    </span>
+                    <span style={{ flex: 1, fontWeight: 700, fontSize: '0.9rem', lineHeight: 1.25 }}>
+                      {typeof opt === 'string' ? opt : opt.text}
+                    </span>
+                    {isCorrect && <span style={{ fontSize: '1.3rem', flexShrink: 0 }}>✓</span>}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Right: player answer tracker */}
+          <div className="hg-player-sidebar">
+            <p style={{
+              fontWeight: 700,
+              fontSize: '0.85rem',
+              borderBottom: '1px solid rgba(255,255,255,0.1)',
+              paddingBottom: '0.5rem',
+              marginBottom: '0.5rem',
+              flexShrink: 0,
+            }}>
+              {answeredPlayers.size} / {players.length} answered
+            </p>
+            <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+              {players.length === 0
+                ? <p style={{ color: '#888', fontSize: '0.8rem' }}>No players yet</p>
+                : players.map((p, i) => {
+                    const done = answeredPlayers.has(p)
+                    return (
+                      <div key={i} style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '0.25rem 0.4rem',
+                        borderRadius: '6px',
+                        background: done ? 'rgba(38,137,12,0.2)' : 'transparent',
+                        fontSize: '0.82rem',
+                        transition: 'background 0.2s ease',
+                      }}>
+                        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {p}
+                        </span>
+                        <span style={{ marginLeft: '0.4rem', flexShrink: 0, fontSize: '0.9rem' }}>
+                          {done ? '✅' : '○'}
+                        </span>
+                      </div>
+                    )
+                  })
+              }
+            </div>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button className="btn btn-secondary" onClick={showLeaderboard}>Show Leaderboard</button>
-          <button className="btn btn-primary" onClick={nextQuestion}>Next Question →</button>
+        {/* ── Bottom: Next button ── */}
+        <div style={{
+          flexShrink: 0,
+          padding: '0.75rem 1.5rem',
+          display: 'flex',
+          justifyContent: 'flex-end',
+        }}>
+          <button
+            className="btn btn-primary"
+            onClick={nextQuestion}
+            style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}
+          >
+            {isLastQ ? 'Show Scores →' : 'Show Scores & Next →'}
+          </button>
         </div>
       </div>
     )
   }
 
-  if (phase === 'leaderboard' || phase === 'ended') return (
-    <div className="page">
-      <h1 className="page-title">{phase === 'ended' ? '🏆 Final Results' : '📊 Leaderboard'}</h1>
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
-        {leaderboard.length === 0
-          ? <p style={{ color: '#aaa' }}>No scores yet.</p>
-          : leaderboard.map((entry, i) => (
-            <div key={i} style={{
-              display: 'flex', alignItems: 'center', gap: '1rem',
-              padding: '0.7rem', borderBottom: i < leaderboard.length - 1 ? '1px solid #3d3d6e' : 'none'
-            }}>
-              <span style={{ fontSize: '1.4rem', fontWeight: 900, minWidth: '2rem', textAlign: 'center' }}>
-                {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`}
-              </span>
-              <span style={{ flex: 1, fontWeight: 700 }}>
-                {entry.avatar && <span style={{ marginRight: '0.4rem' }}>{entry.avatar}</span>}
-                {entry.name ?? entry.playerName}
-              </span>
-              <span style={{ fontWeight: 900, fontSize: '1.1rem', color: '#864cbf' }}>{entry.score ?? entry.points} pts</span>
+  // ── Leaderboard / ended phase ────────────────────────────────────────────
+
+  if (phase === 'leaderboard' || phase === 'ended') {
+    const isLastQ = currentQuestion && currentQuestion.totalQuestions &&
+      (currentQuestion.questionIndex + 1 >= currentQuestion.totalQuestions)
+
+    return (
+      <div style={{
+        minHeight: '100vh',
+        background: 'linear-gradient(160deg, #1a1a2e 0%, #2d2d4e 100%)',
+        display: 'flex',
+        flexDirection: 'column',
+      }}>
+        {/* Header */}
+        <div style={{ padding: '1.5rem 1.5rem 0.75rem', textAlign: 'center', flexShrink: 0 }}>
+          <h1 style={{ fontSize: '2.2rem', fontWeight: 900, margin: 0 }}>
+            {phase === 'ended' ? '🏆 Final Results' : '📊 Scores'}
+          </h1>
+        </div>
+
+        {/* Leaderboard list */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '0 1.5rem 1rem' }}>
+          {leaderboard.length === 0 ? (
+            <p style={{ textAlign: 'center', color: '#aaa', marginTop: '2rem' }}>No scores yet.</p>
+          ) : (
+            <div style={{ maxWidth: '640px', margin: '0 auto' }}>
+              {leaderboard.map((entry, i) => {
+                const pointsVal  = entry.score ?? entry.points ?? 0
+                const nameVal    = entry.name ?? entry.playerName ?? '?'
+                const medalEmoji = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : null
+                const rowBg = i === 0
+                  ? 'rgba(255,215,0,0.12)'
+                  : i === 1
+                  ? 'rgba(192,192,192,0.09)'
+                  : i === 2
+                  ? 'rgba(205,127,50,0.09)'
+                  : 'rgba(255,255,255,0.04)'
+                const rowBorder = i < 3
+                  ? `1px solid ${['rgba(255,215,0,0.35)', 'rgba(192,192,192,0.25)', 'rgba(205,127,50,0.25)'][i]}`
+                  : '1px solid transparent'
+                const ptsColor = i === 0 ? '#FFD700' : i === 1 ? '#C0C0C0' : i === 2 ? '#CD7F32' : '#864cbf'
+
+                return (
+                  <div key={i} style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '1rem',
+                    padding: '0.75rem 1rem',
+                    borderRadius: '10px',
+                    marginBottom: '0.4rem',
+                    background: rowBg,
+                    border: rowBorder,
+                  }}>
+                    <span style={{ fontSize: '1.4rem', fontWeight: 900, minWidth: '2.5rem', textAlign: 'center' }}>
+                      {medalEmoji ?? `${i + 1}.`}
+                    </span>
+                    <span style={{ flex: 1, fontWeight: i < 3 ? 700 : 400, fontSize: '1rem' }}>
+                      {nameVal}
+                    </span>
+                    <span style={{ fontWeight: 900, fontSize: '1.1rem', color: ptsColor }}>
+                      {pointsVal} pts
+                    </span>
+                  </div>
+                )
+              })}
             </div>
-          ))
-        }
+          )}
+        </div>
+
+        {/* Bottom button */}
+        <div style={{ flexShrink: 0, padding: '1rem 1.5rem', display: 'flex', justifyContent: 'flex-end' }}>
+          {phase === 'leaderboard' ? (
+            <button
+              className="btn btn-primary"
+              onClick={nextQuestion}
+              style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}
+            >
+              {isLastQ ? 'End Game →' : 'Next Question →'}
+            </button>
+          ) : (
+            <button
+              className="btn btn-secondary"
+              onClick={() => navigate('/')}
+              style={{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}
+            >
+              Back to Home
+            </button>
+          )}
+        </div>
       </div>
-      {phase === 'leaderboard'
-        ? <button className="btn btn-primary" onClick={nextQuestion}>Next Question →</button>
-        : <button className="btn btn-secondary" onClick={() => navigate('/')}>Back to Home</button>
-      }
-    </div>
-  )
+    )
+  }
 
   return null
 }
