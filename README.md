@@ -141,25 +141,22 @@ flutter test integration_test/app_test.dart                       # emulator if 
 | S2 Back from lobby | Navigate back → returns to home screen, socket disconnected |
 | S4 New game after end | No 'Game already started' after a game ends; second join succeeds |
 
-### Device integration tests (local only, requires USB + Docker)
+### Flutter integration tests (device or emulator)
 
 ```bash
-cd device-tests && npm install && npm test
+cd flutter_app
+flutter test integration_test/ -d <device-id>   # real device
+flutter test integration_test/                    # emulator if running
 ```
-
-These cover real-device scenarios tested via ADB:
 
 | Scenario | What it verifies |
 |---|---|
-| S1 Normal join | Player joins → host sees them immediately |
-| S2 Back from lobby | Player presses Back → removed from host immediately |
-| S3 App killed | Force-close → removed from host |
-| S4 Full game → new game | Game ends, next join works (regression: "Game already started") |
-| S5 Multiple players, one leaves | Host count drops correctly |
-| S6 Host page refresh | Host reconnects and still sees connected players |
-| S7 App backgrounded/foregrounded | Socket survives or reconnects after Android suspends it |
+| S1 Normal join | Enter name+PIN, tap Join, reach waiting screen |
+| S2 Back from lobby | Navigate back → returns to home screen |
+| S4 New game after end | No "Game already started" after game ends |
 
-See `device-tests/README.md` for setup instructions.
+These also run in CI automatically via the `Flutter: integration tests` job.
+
 
 ---
 
@@ -209,7 +206,6 @@ home-quiz/
 │   │   └── config.dart   Server URL (port 3000 via nginx)
 │   └── test/             Unit + widget tests (mocked socket, no device)
 │
-├── device-tests/         Device integration tests (local only, ADB + Docker)
 ├── docker-compose.yml    Backend + web containers
 ├── start.sh              Wrapper that injects HOST_LAN_IP for QR code
 └── .github/workflows/    CI for all three components
