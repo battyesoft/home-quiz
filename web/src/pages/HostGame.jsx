@@ -19,7 +19,16 @@ export default function HostGame() {
   const [leaderboard, setLeaderboard]       = useState([])
   const [timeLeft, setTimeLeft]             = useState(0)
   const [error, setError]                   = useState(null)
+  const [lanIp, setLanIp]                   = useState(null)
   const timerRef = useRef(null)
+
+  // Fetch LAN IP from backend so the QR code works from any host opening
+  useEffect(() => {
+    fetch('/api/server-info')
+      .then(r => r.json())
+      .then(data => setLanIp(data.lanIp))
+      .catch(() => setLanIp(window.location.hostname))
+  }, [])
 
   // Create game on mount
   useEffect(() => {
@@ -120,14 +129,14 @@ export default function HostGame() {
 
       <div style={{ marginBottom: '1.5rem' }}>
         <QRCodeSVG
-          value={`http://${window.location.hostname}:${window.location.port || '3000'}/play?pin=${gamePin}`}
+          value={`http://${lanIp || window.location.hostname}:3000/play?pin=${gamePin}`}
           size={180}
           bgColor="#2d2d4e"
           fgColor="#fff"
           style={{ borderRadius: '12px', padding: '12px', background: '#2d2d4e' }}
         />
         <p style={{ marginTop: '0.5rem', fontSize: '0.85rem', color: '#aaa' }}>
-          Scan to join: http://{window.location.hostname}:{window.location.port || '3000'}/play?pin={gamePin}
+          Scan to join: http://{lanIp || window.location.hostname}:3000/play?pin={gamePin}
         </p>
       </div>
 

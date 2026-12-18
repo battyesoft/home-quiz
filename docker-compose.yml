@@ -8,6 +8,10 @@ services:
       - ./backend/uploads:/app/uploads
     environment:
       - DB_PATH=/app/data/quiz.db
+      # HOST_LAN_IP is injected by start.sh so the QR code embeds the
+      # laptop's real WiFi IP rather than the Docker bridge address.
+      # Set manually if not using start.sh: HOST_LAN_IP=192.168.x.x docker compose up
+      - HOST_LAN_IP=${HOST_LAN_IP:-}
     restart: unless-stopped
 
   web:

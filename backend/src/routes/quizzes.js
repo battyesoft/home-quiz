@@ -81,10 +81,25 @@ router.put('/:id', (req, res) => {
 });
 
 // DELETE /api/quizzes/:id
+// Manually cascade: games -> players/answers don't have ON DELETE CASCADE in the
+// existing schema, so we remove them in order before deleting the quiz itself.
 router.delete('/:id', (req, res) => {
   const db = getDb();
-  const result = db.prepare('DELETE FROM quizzes WHERE id = ?').run(req.params.id);
-  if (result.changes === 0) return res.status(404).json({ error: 'Quiz not found' });
+  const quiz = db.prepare('SELECT id FROM quizzes WHERE id = ?').get(req.params.id);
+  if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+
+  const games = db.prepare('SELECT id FROM games WHERE quiz_id = ?').all(req.params.id);
+  for (const game of games) {
+    const players = db.prepare('SELECT id FROM players WHERE game_id = ?').all(game.id);
+    for (const player of players) {
+      db.prepare('DELETE FROM answers WHERE player_id = ?').run(player.id);
+    }
+    db.prepare('DELETE FROM players WHERE game_id = ?').run(game.id);
+    db.prepare('DELETE FROM answers WHERE game_id = ?').run(game.id);
+    db.prepare('DELETE FROM games WHERE id = ?').run(game.id);
+  }
+
+  db.prepare('DELETE FROM quizzes WHERE id = ?').run(req.params.id);
   res.status(204).end();
 });
 
