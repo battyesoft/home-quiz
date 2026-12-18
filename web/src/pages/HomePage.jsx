@@ -116,7 +116,7 @@ export default function HomePage() {
                 <div className="kq-quiz-body">
                   <p className="kq-quiz-title">{quiz.title}</p>
                   <p className="kq-quiz-count">
-                    {quiz.questionCount ?? '?'} question{quiz.questionCount !== 1 ? 's' : ''}
+                    {quiz.question_count ?? '?'} question{quiz.question_count !== 1 ? 's' : ''}
                   </p>
                   <div className="kq-quiz-actions">
                     <button

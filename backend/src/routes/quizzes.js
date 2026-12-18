@@ -22,7 +22,13 @@ const upload = multer({ storage });
 // GET /api/quizzes
 router.get('/', (_req, res) => {
   const db = getDb();
-  const quizzes = db.prepare('SELECT * FROM quizzes ORDER BY created_at DESC').all();
+  const quizzes = db.prepare(`
+    SELECT q.*, COUNT(qs.id) AS question_count
+    FROM quizzes q
+    LEFT JOIN questions qs ON qs.quiz_id = q.id
+    GROUP BY q.id
+    ORDER BY q.created_at DESC
+  `).all();
   res.json(quizzes);
 });
 
