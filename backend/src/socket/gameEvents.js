@@ -24,19 +24,20 @@ function registerGameEvents(io) {
     });
 
     // ------------------------------------------------------------------ //
-    //  player_join { gamePin, playerName }                                 //
+    //  player_join { gamePin, playerName, playerAvatar }                   //
     // ------------------------------------------------------------------ //
-    socket.on('player_join', ({ gamePin, playerName } = {}) => {
+    socket.on('player_join', ({ gamePin, playerName, playerAvatar } = {}) => {
       if (!gamePin || !playerName) return;
       const db = getDb();
       const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
       if (!game) return socket.emit('error', { message: 'Game not found' });
       if (game.state !== 'waiting') return socket.emit('error', { message: 'Game already started' });
 
+      const avatar = playerAvatar || '\uD83E\uDD81';
       const playerId = uuidv4();
       db.prepare(
-        'INSERT INTO players (id, game_id, name, socket_id) VALUES (?, ?, ?, ?)'
-      ).run(playerId, game.id, playerName, socket.id);
+        'INSERT INTO players (id, game_id, name, socket_id, avatar) VALUES (?, ?, ?, ?, ?)'
+      ).run(playerId, game.id, playerName, socket.id, avatar);
 
       socket.join(gamePin);
 
@@ -45,7 +46,7 @@ function registerGameEvents(io) {
         .get(game.id).c;
 
       const allPlayers = db
-        .prepare('SELECT id, name FROM players WHERE game_id = ? ORDER BY rowid ASC')
+        .prepare('SELECT id, name, avatar FROM players WHERE game_id = ? ORDER BY rowid ASC')
         .all(game.id);
 
       io.to(gamePin).emit('player_joined', { playerName, count, players: allPlayers });
@@ -148,12 +149,13 @@ function registerGameEvents(io) {
       if (!timer.showingLeaderboard) {
         // First press: show leaderboard
         const players = db
-          .prepare('SELECT name, total_points FROM players WHERE game_id = ? ORDER BY total_points DESC')
+          .prepare('SELECT name, total_points, avatar FROM players WHERE game_id = ? ORDER BY total_points DESC')
           .all(game.id);
         const leaderboard = players.map((p, i) => ({
           name: p.name,
           points: p.total_points,
           rank: i + 1,
+          avatar: p.avatar,
         }));
         io.to(gamePin).emit('leaderboard', { leaderboard, questionIndex: game.current_question_index });
         gameTimers.set(gamePin, { ...timer, showingLeaderboard: true });
@@ -173,13 +175,14 @@ function registerGameEvents(io) {
         gameTimers.delete(gamePin);
 
         const players = db
-          .prepare('SELECT name, total_points FROM players WHERE game_id = ? ORDER BY total_points DESC')
+          .prepare('SELECT name, total_points, avatar FROM players WHERE game_id = ? ORDER BY total_points DESC')
           .all(game.id);
 
         const leaderboard = players.map((p, i) => ({
           name: p.name,
           points: p.total_points,
           rank: i + 1,
+          avatar: p.avatar,
         }));
 
         io.to(gamePin).emit('game_ended', { leaderboard });
@@ -196,13 +199,14 @@ function registerGameEvents(io) {
       if (!game) return;
 
       const players = db
-        .prepare('SELECT name, total_points FROM players WHERE game_id = ? ORDER BY total_points DESC')
+        .prepare('SELECT name, total_points, avatar FROM players WHERE game_id = ? ORDER BY total_points DESC')
         .all(game.id);
 
       const ranked = players.map((p, i) => ({
         name: p.name,
         points: p.total_points,
         rank: i + 1,
+        avatar: p.avatar,
       }));
 
       io.to(gamePin).emit('leaderboard', { leaderboard: ranked });
