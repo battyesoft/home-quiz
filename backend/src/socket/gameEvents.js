@@ -15,7 +15,6 @@ function registerGameEvents(io) {
     socket.on('host_join', ({ gamePin } = {}) => {
       if (!gamePin) return;
       const db = getDb();
-      console.log(`[host_join] pin=${gamePin} socketId=${socket.id}`);
       const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
       if (!game) return socket.emit('error', { message: 'Game not found' });
 
@@ -38,7 +37,6 @@ function registerGameEvents(io) {
     //  player_join { gamePin, playerName, playerAvatar }                   //
     // ------------------------------------------------------------------ //
     socket.on('player_join', ({ gamePin, playerName, playerAvatar } = {}) => {
-      console.log(`[player_join] pin=${gamePin} name=${playerName} socketId=${socket.id}`);
       if (!gamePin || !playerName) return;
       const db = getDb();
       const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
