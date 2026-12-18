@@ -137,6 +137,18 @@ void main() {
     expect((provider.leaderboard[0] as Map)['name'], equals('Alice'));
   });
 
+  test('game_ended disconnects socket to prevent auto-reconnect to ended game', () {
+    provider.connect('123456', 'Alice');
+    expect(fakeSocket.isConnected, isTrue);
+    fakeSocket.serverEmit('game_ended', {
+      'leaderboard': [{'name': 'Alice', 'points': 850, 'rank': 1}],
+    });
+    // Socket must be cleared so auto-reconnect can't re-emit player_join
+    // to the ended game and trigger "Game already started" on the next session
+    expect(fakeSocket.isConnected, isFalse);
+    expect(provider.phase, equals('ended'));
+  });
+
   // ── disconnect ───────────────────────────────────────────────────────────
 
   test('disconnect resets all state', () {
