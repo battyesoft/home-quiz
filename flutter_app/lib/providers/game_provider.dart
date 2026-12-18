@@ -69,8 +69,13 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void connect(String pin, String name, {String? serverUrl}) {
+    // Disconnect any existing socket before creating a new one
+    _socket?.disconnect();
+    _socket = null;
+
     gamePin = pin;
     playerName = name;
+    connectionError = '';
     phase = 'connecting'; // Show connecting spinner — only 'waiting' after backend confirms
     notifyListeners();
 
