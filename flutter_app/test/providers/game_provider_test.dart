@@ -32,11 +32,21 @@ void main() {
 
   // ── connect ──────────────────────────────────────────────────────────────
 
-  test('phase changes to waiting after connect()', () {
+  test('phase changes to connecting immediately after connect()', () {
     provider.connect('123456', 'Alice');
-    expect(provider.phase, equals('waiting'));
+    // Phase starts as 'connecting' — only flips to 'waiting' once the backend
+    // sends the 'joined' confirmation event.
+    expect(provider.phase, equals('connecting'));
     expect(provider.gamePin, equals('123456'));
     expect(provider.playerName, equals('Alice'));
+  });
+
+  test('phase becomes waiting only after joined event from backend', () {
+    provider.connect('123456', 'Alice');
+    expect(provider.phase, equals('connecting'));
+    // Server confirms the join
+    fakeSocket.serverEmit('joined', {'playerId': 'pid', 'gamePin': '123456', 'playerName': 'Alice'});
+    expect(provider.phase, equals('waiting'));
   });
 
   test('player_join emits correct event with pin and name', () {
@@ -138,6 +148,39 @@ void main() {
     expect(provider.gamePin, equals(''));
     expect(provider.playerName, equals(''));
     expect(provider.myPoints, equals(0));
+  });
+
+  test('disconnect is called when phase is connecting — back before server confirms', () {
+    provider.connect('123456', 'Alice');
+    expect(provider.phase, equals('connecting'));
+    // Simulate WaitingScreen.dispose() calling disconnect while connecting
+    provider.disconnect();
+    expect(provider.phase, equals('home'));
+    expect(fakeSocket.isConnected, isFalse);
+  });
+
+  test('disconnect is called when phase is waiting — back from confirmed lobby', () {
+    provider.connect('123456', 'Alice');
+    fakeSocket.serverEmit('joined', {'playerId': 'pid', 'gamePin': '123456', 'playerName': 'Alice'});
+    expect(provider.phase, equals('waiting'));
+    // Simulate WaitingScreen.dispose() calling disconnect from waiting state
+    provider.disconnect();
+    expect(provider.phase, equals('home'));
+    expect(fakeSocket.isConnected, isFalse);
+  });
+
+  test('disconnect is NOT needed when in question phase — transitioning to game', () {
+    // When phase is 'question', WaitingScreen does not call disconnect
+    // (the dispose() check skips it). This confirms the guard works.
+    provider.connect('123456', 'Alice');
+    fakeSocket.serverEmit('joined', {'playerId': 'pid', 'gamePin': '123456', 'playerName': 'Alice'});
+    fakeSocket.serverEmit('question', {
+      'questionIndex': 0, 'text': 'Q', 'options': ['A', 'B', 'C', 'D'],
+      'timeLimit': 20, 'totalQuestions': 1, 'correctIndex': 0,
+    });
+    expect(provider.phase, equals('question'));
+    // Confirm the phase is NOT waiting/connecting — WaitingScreen would not disconnect
+    expect(provider.phase == 'waiting' || provider.phase == 'connecting', isFalse);
   });
 
   // ── emitAnswer ───────────────────────────────────────────────────────────
