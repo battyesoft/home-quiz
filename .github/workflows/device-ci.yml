@@ -51,6 +51,17 @@ jobs:
             sleep 2
           done
 
+      # ── Cache Gradle dependencies ───────────────────────────────────────────
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('flutter_app/android/**/*.gradle*', 'flutter_app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       # ── Build Flutter APK with CI server URL ────────────────────────────────
       - name: Build Flutter APK (CI — emulator server URL)
         run: |

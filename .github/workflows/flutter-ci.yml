@@ -36,6 +36,17 @@ jobs:
           channel: stable
           cache: true
 
+      # Cache Gradle dependencies — avoids Maven Central 429s on repeat runs
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('flutter_app/android/**/*.gradle*', 'flutter_app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       # KVM acceleration — needed for fast emulator on ubuntu-latest
       - name: Enable KVM
         run: |
