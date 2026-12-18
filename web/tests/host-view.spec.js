@@ -62,6 +62,8 @@ test('host view shows answer count incrementing as players answer', async ({ bro
   const { hostPage, hostCtx, playerPage, playerCtx } = await createAndStartGame(browser, request, createQuiz)
   await expect(hostPage.getByText('Host view test question')).toBeVisible({ timeout: 10000 })
   await expect(hostPage.getByText(/0\s*\/\s*1\s*answered/i).first()).toBeVisible({ timeout: 5000 })
+  // Wait for the question to reach the player via polling transport before clicking
+  await expect(playerPage.locator('button').first()).toBeVisible({ timeout: 15000 })
   await playerPage.locator('button').nth(0).click()
   await expect(hostPage.getByText(/1\s*\/\s*1\s*answered/i).first()).toBeVisible({ timeout: 8000 })
   await hostCtx.close()
@@ -71,6 +73,8 @@ test('host view shows answer count incrementing as players answer', async ({ bro
 test('host sees leaderboard between questions when clicked', async ({ browser, request, createQuiz }) => {
   const { hostPage, hostCtx, playerPage, playerCtx } = await createAndStartGame(browser, request, createQuiz)
   await expect(hostPage.getByText('Host view test question')).toBeVisible({ timeout: 10000 })
+  // Wait for the question to reach the player via polling transport before clicking
+  await expect(playerPage.locator('button').first()).toBeVisible({ timeout: 15000 })
   await playerPage.locator('button').nth(0).click()
   await expect(playerPage.getByText('Answer submitted!')).toBeVisible({ timeout: 5000 })
   await hostPage.getByRole('button', { name: /Show Scores/i }).click()
