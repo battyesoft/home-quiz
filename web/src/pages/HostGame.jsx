@@ -183,6 +183,11 @@ export default function HostGame() {
     socket.emit('host_start_game', { gamePin })
   }
   const nextQuestion = () => socket.emit('host_next_question', { gamePin })
+  const returnToLobby = () => {
+    sessionStorage.removeItem(`homeQuizGamePin_${quizId}`)
+    fakePlayers.current = []
+    window.location.reload()
+  }
 
   // ── Error / loading ──────────────────────────────────────────────────────
 
@@ -272,16 +277,34 @@ export default function HostGame() {
         {/* ── Top header ── */}
         <div style={{ padding: '1rem 1.5rem 0.5rem', flexShrink: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
-            <span style={{
-              background: 'rgba(255,255,255,0.15)',
-              borderRadius: '20px',
-              padding: '0.3rem 1rem',
-              fontWeight: 700,
-              fontSize: '0.9rem',
-            }}>
-              Q{currentQuestion.questionIndex + 1}
-              {currentQuestion.totalQuestions ? ` / ${currentQuestion.totalQuestions}` : ''}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <button
+                onClick={returnToLobby}
+                title="Back to lobby"
+                style={{
+                  background: 'rgba(255,255,255,0.1)',
+                  border: 'none',
+                  borderRadius: '20px',
+                  padding: '0.3rem 0.8rem',
+                  color: '#fff',
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  opacity: 0.7,
+                }}
+              >
+                ← Lobby
+              </button>
+              <span style={{
+                background: 'rgba(255,255,255,0.15)',
+                borderRadius: '20px',
+                padding: '0.3rem 1rem',
+                fontWeight: 700,
+                fontSize: '0.9rem',
+              }}>
+                Q{currentQuestion.questionIndex + 1}
+                {currentQuestion.totalQuestions ? ` / ${currentQuestion.totalQuestions}` : ''}
+              </span>
+            </div>
 
             <span style={{
               fontSize: '2.5rem',
@@ -514,9 +537,27 @@ export default function HostGame() {
       }}>
         {/* Header — title left, Next button top right to match question screen */}
         <div style={{ padding: '1rem 1.5rem 0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
-          <h1 style={{ fontSize: '2.2rem', fontWeight: 900, margin: 0 }}>
-            {phase === 'ended' ? '🏆 Final Results' : '📊 Scores'}
-          </h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <button
+              onClick={returnToLobby}
+              title="Back to lobby"
+              style={{
+                background: 'rgba(255,255,255,0.1)',
+                border: 'none',
+                borderRadius: '20px',
+                padding: '0.3rem 0.8rem',
+                color: '#fff',
+                fontSize: '0.8rem',
+                cursor: 'pointer',
+                opacity: 0.7,
+              }}
+            >
+              ← Lobby
+            </button>
+            <h1 style={{ fontSize: '2.2rem', fontWeight: 900, margin: 0 }}>
+              {phase === 'ended' ? '🏆 Final Results' : '📊 Scores'}
+            </h1>
+          </div>
           {phase === 'leaderboard' ? (
             <button
               className="btn btn-primary"
