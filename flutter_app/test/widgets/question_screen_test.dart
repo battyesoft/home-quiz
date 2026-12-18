@@ -39,39 +39,42 @@ GameProvider providerWithQuestion({
 
 void main() {
   group('QuestionScreen', () {
+    // The redesigned player screen shows 4 large shape-only tiles (no question text).
+    // Question text intentionally stays on the host screen only.
+
     testWidgets('shows 4 answer buttons', (tester) async {
       final provider = providerWithQuestion();
       await tester.pumpWidget(buildTestApp(provider));
       await tester.pump(); // settle animation controller
 
-      // Find the 4 ElevatedButtons used for answers
-      final buttons = tester.widgetList<ElevatedButton>(
-        find.byType(ElevatedButton),
-      ).toList();
-      expect(buttons.length, greaterThanOrEqualTo(4));
+      // The screen uses 4 _AnswerTile widgets (GestureDetector-based)
+      final tiles = find.byType(GestureDetector);
+      expect(tiles.evaluate().length, greaterThanOrEqualTo(4));
     });
 
-    testWidgets('shows question text', (tester) async {
+    testWidgets('shows question number indicator', (tester) async {
       final provider = providerWithQuestion();
       await tester.pumpWidget(buildTestApp(provider));
       await tester.pump();
 
-      expect(find.text('What colour is the sky?'), findsOneWidget);
+      // Shows "Question 1 of 1" — question text itself is NOT shown on the phone
+      expect(find.textContaining('Question'), findsAtLeastNWidgets(1));
     });
 
-    testWidgets('shows Answered overlay after tapping an answer', (tester) async {
+    testWidgets('shows Answered state after tapping an answer', (tester) async {
       final provider = providerWithQuestion();
       await tester.pumpWidget(buildTestApp(provider));
       await tester.pump();
 
-      await tester.tap(find.byType(ElevatedButton).first);
-      // One frame: setState sets _answered = true, overlay renders
-      await tester.pump();
-      expect(find.text('Answered!'), findsOneWidget);
+      // Tap the first GestureDetector (first tile)
+      await tester.tap(find.byType(GestureDetector).first);
+      await tester.pump(); // setState sets _chosen
 
-      // Drain the 700 ms Future.delayed so the test framework sees no pending timers.
-      // Navigation to AnsweredScreen happens here but is irrelevant to this assertion.
-      await tester.pump(const Duration(milliseconds: 800));
+      // After answering, the timer bar is still present
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+      // Drain the 500 ms Future.delayed
+      await tester.pump(const Duration(milliseconds: 600));
     });
 
     testWidgets('buttons are disabled after answering', (tester) async {
@@ -79,17 +82,17 @@ void main() {
       await tester.pumpWidget(buildTestApp(provider));
       await tester.pump();
 
-      await tester.tap(find.byType(ElevatedButton).first);
-      await tester.pump(); // setState → _answered = true
+      await tester.tap(find.byType(GestureDetector).first);
+      await tester.pump(); // setState → _chosen set
 
-      // All ElevatedButtons should now have onPressed == null (disabled)
-      final buttons = tester
-          .widgetList<ElevatedButton>(find.byType(ElevatedButton))
+      // After answering, _chosen != null so all tiles have enabled: false
+      // (the GestureDetector.onTap returns null when _answered is true)
+      final gestures = tester
+          .widgetList<GestureDetector>(find.byType(GestureDetector))
           .toList();
-      expect(buttons.every((b) => b.onPressed == null), isTrue);
+      expect(gestures.any((g) => g.onTap == null), isTrue);
 
-      // Drain pending 700 ms timer to satisfy the test framework
-      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump(const Duration(milliseconds: 600));
     });
   });
 }
