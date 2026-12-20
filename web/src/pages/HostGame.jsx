@@ -42,6 +42,13 @@ export default function HostGame() {
       .catch(() => setLanIp(window.location.hostname))
   }, [])
 
+  // Reveal the correct answer only after timeLeft has rendered as 0
+  useEffect(() => {
+    if (timeLeft === 0 && phase === 'question') {
+      setQuestionEnded(true)
+    }
+  }, [timeLeft, phase])
+
   // Create game on mount — reuse an existing waiting game if one was stored in
   // sessionStorage (survives a page refresh, cleared when the game ends).
   useEffect(() => {
@@ -116,7 +123,6 @@ export default function HostGame() {
         setTimeLeft(t => {
           if (t <= 1) {
             clearInterval(timerRef.current)
-            setQuestionEnded(true)
             return 0
           }
           return t - 1
