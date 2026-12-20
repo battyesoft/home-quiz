@@ -138,7 +138,7 @@ export default function PlayerGame() {
         <div style={{ background: '#2d2d4e', borderRadius: '12px', padding: '1rem', marginBottom: '1rem', textAlign: 'center' }}>
           <p style={{ fontSize: '1.3rem', fontWeight: 800 }}>{question.text}</p>
           {question.videoUrl ? (
-            <video src={question.videoUrl} autoPlay controls
+            <video src={question.videoUrl} autoPlay loop controls
               style={{ maxHeight: '150px', maxWidth: '100%', borderRadius: '8px', marginTop: '0.5rem' }} />
           ) : question.imageUrl ? (
             <img src={question.imageUrl} alt=""
