@@ -369,6 +369,7 @@ export default function HostGame() {
                 <video
                   src={currentQuestion.videoUrl}
                   autoPlay
+                  loop
                   controls
                   style={{
                     flex: '1 1 0',
