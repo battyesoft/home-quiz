@@ -33,6 +33,7 @@ function initSchema(db) {
       image_url     TEXT    DEFAULT '',
       video_url     TEXT    DEFAULT '',
       music_url     TEXT    DEFAULT '',
+      music_start_time INTEGER DEFAULT 0,
       time_limit    INTEGER DEFAULT 20,
       order_index   INTEGER DEFAULT 0
     );
@@ -83,6 +84,10 @@ function initSchema(db) {
   // Migration: add music_url column if DB was created before the music feature.
   try {
     db.exec("ALTER TABLE questions ADD COLUMN music_url TEXT DEFAULT ''");
+  } catch (_) { /* column already present */ }
+
+  try {
+    db.exec("ALTER TABLE questions ADD COLUMN music_start_time INTEGER DEFAULT 0");
   } catch (_) { /* column already present */ }
 }
 

@@ -142,7 +142,18 @@ export default function PlayerGame() {
               <video src={question.videoUrl} autoPlay loop controls muted={!!question.musicUrl}
                 style={{ maxHeight: '150px', maxWidth: '100%', borderRadius: '8px', marginTop: '0.5rem' }} />
               {question.musicUrl && (
-                <audio src={question.musicUrl} autoPlay loop style={{ display: 'none' }} />
+                <audio
+                  key={question.musicUrl}
+                  src={question.musicUrl}
+                  autoPlay
+                  loop
+                  style={{ display: 'none' }}
+                  onCanPlay={e => {
+                    if ((question.musicStartTime ?? 0) > 0) {
+                      e.target.currentTime = question.musicStartTime
+                    }
+                  }}
+                />
               )}
             </>
           ) : question.imageUrl ? (

@@ -389,7 +389,18 @@ export default function HostGame() {
                   }}
                   />
                   {currentQuestion.musicUrl && (
-                    <audio src={currentQuestion.musicUrl} autoPlay loop style={{ display: 'none' }} />
+                    <audio
+                      key={currentQuestion.musicUrl}
+                      src={currentQuestion.musicUrl}
+                      autoPlay
+                      loop
+                      style={{ display: 'none' }}
+                      onCanPlay={e => {
+                        if ((currentQuestion.musicStartTime ?? 0) > 0) {
+                          e.target.currentTime = currentQuestion.musicStartTime
+                        }
+                      }}
+                    />
                   )}
                 </>
               ) : currentQuestion.imageUrl ? (
