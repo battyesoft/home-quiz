@@ -395,7 +395,7 @@ export default function HostGame() {
                       autoPlay
                       loop
                       style={{ display: 'none' }}
-                      onCanPlay={e => {
+                      onLoadedMetadata={e => {
                         if ((currentQuestion.musicStartTime ?? 0) > 0) {
                           e.target.currentTime = currentQuestion.musicStartTime
                         }

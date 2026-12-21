@@ -148,7 +148,7 @@ export default function PlayerGame() {
                   autoPlay
                   loop
                   style={{ display: 'none' }}
-                  onCanPlay={e => {
+                  onLoadedMetadata={e => {
                     if ((question.musicStartTime ?? 0) > 0) {
                       e.target.currentTime = question.musicStartTime
                     }
