@@ -5,6 +5,7 @@ const EMPTY_QUESTION = () => ({
   text: '',
   imageUrl: '',
   videoUrl: '',
+  musicUrl: '',
   timeLimit: 20,
   options: ['', '', '', ''],
   correctIndex: 0,
@@ -61,6 +62,7 @@ export default function QuizEditor() {
               text: q.text || '',
               imageUrl: q.imageUrl || '',
               videoUrl: q.videoUrl || '',
+              musicUrl: q.musicUrl || '',
               timeLimit: q.timeLimit || 20,
               options: q.options?.map(o => typeof o === 'string' ? o : o.text) || ['', '', '', ''],
               correctIndex: q.correctIndex ?? q.options?.findIndex(o => o.isCorrect) ?? 0,
@@ -115,6 +117,7 @@ export default function QuizEditor() {
       text: src.text,
       imageUrl: src.imageUrl,
       videoUrl: src.videoUrl,
+      musicUrl: src.musicUrl,
       timeLimit: src.timeLimit,
       options: [...src.options],
       correctIndex: src.correctIndex,
@@ -212,6 +215,7 @@ export default function QuizEditor() {
             text: q.text,
             imageUrl: q.imageUrl,
             videoUrl: q.videoUrl,
+            musicUrl: q.musicUrl,
             timeLimit: q.timeLimit,
             options: q.options.map((text, i) => ({ text, isCorrect: i === q.correctIndex })),
           }),
@@ -393,11 +397,51 @@ export default function QuizEditor() {
               className="kq-media-btn kq-media-btn--icon kq-media-btn--danger"
               title="Remove image"
               aria-label="Remove image"
-              onClick={() => updateQuestion(activeIdx, 'imageUrl', '')}
+              onClick={() => { updateQuestion(activeIdx, 'imageUrl', ''); updateQuestion(activeIdx, 'videoUrl', ''); updateQuestion(activeIdx, 'musicUrl', '') }}
             >
               ✕
             </button>
           </div>
+
+          {/* Music overlay — only shown when a video is attached */}
+          {q.videoUrl && (
+            <div style={{ marginTop: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <input
+                type="file"
+                accept="audio/*"
+                style={{ display: 'none' }}
+                id={`music-upload-${activeIdx}`}
+                onChange={async e => {
+                  const file = e.target.files[0]
+                  if (!file || !savedId) return
+                  const form = new FormData()
+                  form.append('media', file)
+                  try {
+                    const r = await fetch(`/api/quizzes/${savedId}/upload`, { method: 'POST', body: form })
+                    if (r.ok) {
+                      const data = await r.json()
+                      updateQuestion(activeIdx, 'musicUrl', data.url)
+                    }
+                  } catch { /* ignore */ }
+                  e.target.value = ''
+                }}
+              />
+              {q.musicUrl ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(134,76,191,0.2)', borderRadius: '20px', padding: '0.25rem 0.75rem', fontSize: '0.82rem' }}>
+                  <span>🎵 Music track</span>
+                  <button
+                    onClick={() => updateQuestion(activeIdx, 'musicUrl', '')}
+                    style={{ background: 'none', border: 'none', color: '#e21b3c', cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1 }}
+                    title="Remove music"
+                  >✕</button>
+                </div>
+              ) : (
+                <label htmlFor={`music-upload-${activeIdx}`} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(255,255,255,0.1)', borderRadius: '20px', padding: '0.25rem 0.9rem', fontSize: '0.82rem', cursor: 'pointer', border: '1px dashed rgba(255,255,255,0.3)' }}>
+                  🎵 Add music (mutes video)
+                </label>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 2×2 answer button grid */}

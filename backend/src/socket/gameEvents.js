@@ -335,6 +335,7 @@ function emitQuestion(io, db, gamePin, questionIndex) {
     text: question.text,
     imageUrl: question.image_url,
     videoUrl: question.video_url,
+    musicUrl: question.music_url || '',
     options,
     correctIndex,
     timeLimit: question.time_limit,

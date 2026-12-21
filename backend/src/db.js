@@ -32,6 +32,7 @@ function initSchema(db) {
       text          TEXT    NOT NULL DEFAULT '',
       image_url     TEXT    DEFAULT '',
       video_url     TEXT    DEFAULT '',
+      music_url     TEXT    DEFAULT '',
       time_limit    INTEGER DEFAULT 20,
       order_index   INTEGER DEFAULT 0
     );
@@ -77,6 +78,11 @@ function initSchema(db) {
   // ALTER TABLE ADD COLUMN fails when the column already exists, so we swallow that.
   try {
     db.exec("ALTER TABLE players ADD COLUMN avatar TEXT DEFAULT '\uD83E\uDD81'");
+  } catch (_) { /* column already present */ }
+
+  // Migration: add music_url column if DB was created before the music feature.
+  try {
+    db.exec("ALTER TABLE questions ADD COLUMN music_url TEXT DEFAULT ''");
   } catch (_) { /* column already present */ }
 }
 
