@@ -372,12 +372,14 @@ export default function HostGame() {
                 {currentQuestion.text}
               </p>
               {currentQuestion.videoUrl ? (
-                <video
-                  src={currentQuestion.videoUrl}
-                  autoPlay
-                  loop
-                  controls
-                  style={{
+                <>
+                  <video
+                    src={currentQuestion.videoUrl}
+                    autoPlay
+                    loop
+                    controls
+                    muted={!!currentQuestion.musicUrl}
+                    style={{
                     flex: '1 1 0',
                     minHeight: 0,
                     width: '100%',
@@ -385,7 +387,11 @@ export default function HostGame() {
                     borderRadius: '12px',
                     marginTop: '0.75rem',
                   }}
-                />
+                  />
+                  {currentQuestion.musicUrl && (
+                    <audio src={currentQuestion.musicUrl} autoPlay loop style={{ display: 'none' }} />
+                  )}
+                </>
               ) : currentQuestion.imageUrl ? (
                 <img
                   src={currentQuestion.imageUrl}
