@@ -6,6 +6,7 @@ const EMPTY_QUESTION = () => ({
   imageUrl: '',
   videoUrl: '',
   musicUrl: '',
+  musicStartTime: 0,
   timeLimit: 20,
   options: ['', '', '', ''],
   correctIndex: 0,
@@ -63,6 +64,8 @@ export default function QuizEditor() {
               imageUrl: q.imageUrl || '',
               videoUrl: q.videoUrl || '',
               musicUrl: q.musicUrl || '',
+              musicStartTime: q.musicStartTime ?? 0,
+              musicStartTime: q.musicStartTime ?? 0,
               timeLimit: q.timeLimit || 20,
               options: q.options?.map(o => typeof o === 'string' ? o : o.text) || ['', '', '', ''],
               correctIndex: q.correctIndex ?? q.options?.findIndex(o => o.isCorrect) ?? 0,
@@ -118,6 +121,7 @@ export default function QuizEditor() {
       imageUrl: src.imageUrl,
       videoUrl: src.videoUrl,
       musicUrl: src.musicUrl,
+      musicStartTime: src.musicStartTime ?? 0,
       timeLimit: src.timeLimit,
       options: [...src.options],
       correctIndex: src.correctIndex,
@@ -216,6 +220,7 @@ export default function QuizEditor() {
             imageUrl: q.imageUrl,
             videoUrl: q.videoUrl,
             musicUrl: q.musicUrl,
+            musicStartTime: q.musicStartTime ?? 0,
             timeLimit: q.timeLimit,
             options: q.options.map((text, i) => ({ text, isCorrect: i === q.correctIndex })),
           }),
@@ -429,8 +434,28 @@ export default function QuizEditor() {
               {q.musicUrl ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(134,76,191,0.2)', borderRadius: '20px', padding: '0.25rem 0.75rem', fontSize: '0.82rem' }}>
                   <span>🎵 Music track</span>
+                  <span style={{ opacity: 0.6 }}>·</span>
+                  <span style={{ opacity: 0.7 }}>start at</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={q.musicStartTime ?? 0}
+                    onChange={e => updateQuestion(activeIdx, 'musicStartTime', Math.max(0, parseInt(e.target.value) || 0))}
+                    style={{
+                      width: '52px',
+                      background: 'rgba(255,255,255,0.1)',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      borderRadius: '6px',
+                      color: '#fff',
+                      fontSize: '0.82rem',
+                      padding: '0.1rem 0.3rem',
+                      textAlign: 'center',
+                    }}
+                  />
+                  <span style={{ opacity: 0.7 }}>s</span>
                   <button
-                    onClick={() => updateQuestion(activeIdx, 'musicUrl', '')}
+                    onClick={() => { updateQuestion(activeIdx, 'musicUrl', ''); updateQuestion(activeIdx, 'musicStartTime', 0) }}
                     style={{ background: 'none', border: 'none', color: '#e21b3c', cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1 }}
                     title="Remove music"
                   >✕</button>
