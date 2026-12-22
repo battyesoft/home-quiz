@@ -223,7 +223,7 @@ function registerGameEvents(io) {
           playerName: player.name,
           questionIndex,
           optionIndex,
-          correct: optionIndex === correctIndex,
+          correct: isCorrect,
         });
       }
 
