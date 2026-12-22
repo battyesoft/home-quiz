@@ -53,6 +53,7 @@ jobs:
           cd flutter_app
           flutter pub get
           flutter build appbundle --release \
+            --build-number=${{ github.run_number }} \
             --dart-define=SERVER_URL=${{ secrets.SERVER_URL }}
 
       # Upload to the Play Store internal testing track.
