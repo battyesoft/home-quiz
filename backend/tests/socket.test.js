@@ -7,7 +7,7 @@ const http = require('http');
 const request = require('supertest');
 const { io: clientIo } = require('socket.io-client');
 
-const { app, server } = require('../src/index');
+const { app, server, io } = require('../src/index');
 
 let port;
 let hostSocket;
@@ -23,7 +23,9 @@ beforeAll((done) => {
 });
 
 afterAll((done) => {
-  server.close(done);
+  // io.close() force-disconnects all sockets and closes the underlying HTTP server.
+  // This prevents afterAll from hanging when a failed test leaves a socket open.
+  io.close(done);
 });
 
 afterEach((done) => {
