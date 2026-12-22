@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Load key.properties if present (local dev) — CI injects values via env vars instead
+val keyPropertiesFile = rootProject.file("key.properties")
+val keyProperties = Properties()
+if (keyPropertiesFile.exists()) {
+    keyProperties.load(keyPropertiesFile.inputStream())
 }
 
 android {
@@ -14,11 +23,24 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        create("release") {
+            val storeFilePath = keyProperties["storeFile"] as String?
+                ?: System.getenv("KEYSTORE_PATH")
+            if (!storeFilePath.isNullOrBlank()) {
+                storeFile = file(storeFilePath)
+            }
+            storePassword = keyProperties["storePassword"] as String?
+                ?: System.getenv("KEYSTORE_PASSWORD") ?: ""
+            keyAlias = keyProperties["keyAlias"] as String?
+                ?: System.getenv("KEY_ALIAS") ?: ""
+            keyPassword = keyProperties["keyPassword"] as String?
+                ?: System.getenv("KEY_PASSWORD") ?: ""
+        }
+    }
+
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.battyesoft.home_quiz"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -27,16 +49,12 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
     packaging {
         jniLibs {
-            // Required for 16 KB page alignment on Android 15+
-            // AGP will zip-align .so files to 16384-byte boundaries in the APK
             useLegacyPackaging = false
         }
     }
