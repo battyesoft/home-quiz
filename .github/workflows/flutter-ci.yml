@@ -43,9 +43,29 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('flutter_app/android/**/*.gradle*', 'flutter_app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('flutter_app/android/**/*.gradle*', 'flutter_app/android/gradle/wrapper/gradle-wrapper.properties', 'flutter_app/pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
+
+      # Force kotlin-gradle-plugin to the version the main project already uses so
+      # shared_preferences_android's buildscript classpath never cold-downloads 2.3.0
+      # from Maven Central (which triggers 429s on cache misses).
+      - name: Gradle init -- force kotlin-gradle-plugin version
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/00-kotlin-force.gradle << 'EOF'
+          allprojects {
+            buildscript {
+              configurations.all {
+                resolutionStrategy {
+                  force 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.20'
+                  force 'org.jetbrains.kotlin:kotlin-stdlib:2.3.20'
+                  force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.3.20'
+                }
+              }
+            }
+          }
+          EOF
 
       # KVM acceleration — needed for fast emulator on ubuntu-latest
       - name: Enable KVM
@@ -117,9 +137,26 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('flutter_app/android/**/*.gradle*', 'flutter_app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-gradle-${{ hashFiles('flutter_app/android/**/*.gradle*', 'flutter_app/android/gradle/wrapper/gradle-wrapper.properties', 'flutter_app/pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
+      # Force kotlin-gradle-plugin to the version the main project already uses
+      - name: Gradle init -- force kotlin-gradle-plugin version
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/00-kotlin-force.gradle << 'EOF'
+          allprojects {
+            buildscript {
+              configurations.all {
+                resolutionStrategy {
+                  force 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.20'
+                  force 'org.jetbrains.kotlin:kotlin-stdlib:2.3.20'
+                  force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.3.20'
+                }
+              }
+            }
+          }
+          EOF
       - run: cd flutter_app && flutter pub get && flutter build apk --debug
 
   build-web:
