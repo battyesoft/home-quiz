@@ -561,12 +561,16 @@ test('force-rejoin (new socket, same name+PIN): score preserved after answering 
   const freshSocket = connect('fresh');
   await new Promise((r) => freshSocket.on('connect', r));
 
+  // Register question listener BEFORE player_join: backend emits joined+question
+  // in the same event loop tick, so a listener registered after awaiting joined
+  // would miss the question event.
+  const rejoinQ = waitFor(freshSocket, 'question');
   freshSocket.emit('player_join', { gamePin, playerName: 'Reconnect4' });
   const joinedEvent = await waitFor(freshSocket, 'joined');
   expect(joinedEvent.playerName).toBe('Reconnect4');
 
   // Reconnect should receive alreadyAnswered=true (already answered Q1)
-  const rq = await waitFor(freshSocket, 'question');
+  const rq = await rejoinQ;
   expect(rq.alreadyAnswered).toBe(true);
 
   freshSocket.disconnect();
