@@ -179,7 +179,10 @@ export default function HostGame() {
         setPlayers(pl.map(p => p.name ?? p))
       } else if (playerName) {
         setPlayers(prev => [...prev, playerName])
-        // Player reconnected — clear their disconnected state
+      }
+      // Clear disconnect indicator whenever a player (re)joins — works whether
+      // the event carries a full player list, a name, or both.
+      if (playerName) {
         setDisconnectedPlayers(prev => { const n = new Set(prev); n.delete(playerName); return n })
       }
     }
