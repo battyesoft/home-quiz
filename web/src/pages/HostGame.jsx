@@ -432,19 +432,34 @@ export default function HostGame() {
                   )}
                 </>
               ) : currentQuestion.imageUrl ? (
-                <img
-                  src={currentQuestion.imageUrl}
-                  alt=""
-                  style={{
-                    flex: '1 1 0',
-                    minHeight: 0,
-                    width: '100%',
-                    maxWidth: '90%',
-                    borderRadius: '12px',
-                    objectFit: 'contain',
-                    marginTop: '0.75rem',
-                  }}
-                />
+                <>
+                  <img
+                    src={currentQuestion.imageUrl}
+                    alt=""
+                    style={{
+                      flex: '1 1 0',
+                      minHeight: 0,
+                      width: '100%',
+                      maxWidth: '90%',
+                      borderRadius: '12px',
+                      objectFit: 'contain',
+                      marginTop: '0.75rem',
+                    }}
+                  />
+                  {currentQuestion.musicUrl && (
+                    <audio
+                      key={currentQuestion.musicUrl}
+                      src={currentQuestion.musicUrl}
+                      autoPlay
+                      style={{ display: 'none' }}
+                      onLoadedMetadata={e => {
+                        if ((currentQuestion.musicStartTime ?? 0) > 0) {
+                          e.target.currentTime = currentQuestion.musicStartTime
+                        }
+                      }}
+                    />
+                  )}
+                </>
               ) : null}
             </div>
 
