@@ -1,27 +1,33 @@
-name: Deploy Android to Google Play
+name: Deploy Android to Play Store
 
-# Runs on every push to main — after the existing CI jobs pass.
-# Uploads a signed AAB to the Play Store internal testing track.
+# Runs on every push to main that touches the Flutter app, or manually.
 on:
   push:
     branches: [main]
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/deploy-android.yml'
+  workflow_dispatch:
 
 jobs:
-  deploy:
-    name: Build & deploy to Play Store (internal)
+  build-and-deploy:
+    name: Build AAB and upload to Play Store (internal)
     runs-on: ubuntu-latest
+    environment: prod
 
     steps:
+      # ── Checkout ─────────────────────────────────────────────────────────
       - uses: actions/checkout@v4
 
+      # ── Java (required by Gradle) ─────────────────────────────────────────
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # ── Flutter ───────────────────────────────────────────────────────────
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.x'
           channel: stable
           cache: true
 
@@ -34,35 +40,52 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('flutter_app/android/**/*.gradle*', 'flutter_app/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle-
 
-      # Decode the base64-encoded keystore stored in GitHub Secrets
+      - name: Flutter pub get
+        run: flutter pub get
+        working-directory: flutter_app
+
+      # ── Signing keystore ─────────────────────────────────────────────────
       - name: Decode keystore
         run: |
-          echo "${{ secrets.KEYSTORE_FILE_BASE64 }}" | base64 --decode \
-            > flutter_app/android/app/upload-keystore.jks
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode \
+            > flutter_app/android/home-quiz-release.jks
 
-      # Build a signed Android App Bundle (AAB) for Play Store
-      # SERVER_URL points to your deployed backend — set this secret to the
-      # production URL once you have a server (e.g. https://quiz.yourdomain.com)
+      # ── Build signed AAB ─────────────────────────────────────────────────
+      # Version code uses the GitHub run number so each release is unique.
+      # SERVER_URL points to the production backend — set in prod environment secrets.
       - name: Build release AAB
         env:
-          KEYSTORE_PATH: upload-keystore.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_STORE_PATH: ${{ github.workspace }}/flutter_app/android/home-quiz-release.jks
+          KEY_STORE_PASSWORD: ${{ secrets.ANDROID_KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          cd flutter_app
-          flutter pub get
           flutter build appbundle --release \
             --build-number=${{ github.run_number }} \
             --dart-define=SERVER_URL=${{ secrets.SERVER_URL }}
+        working-directory: flutter_app
 
-      # Upload to the Play Store internal testing track.
-      # Change `track` to `alpha`, `beta` or `production` when ready.
-      - name: Upload to Google Play
-        uses: r0adkll/upload-google-play@v1
+      # ── Upload AAB as artifact ────────────────────────────────────────────
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
         with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.battyesoft.home_quiz
-          releaseFiles: flutter_app/build/app/outputs/bundle/release/app-release.aab
-          track: internal
-          status: draft
+          name: app-release-aab
+          path: flutter_app/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 7
+
+      # ── Upload to Play Store internal track ───────────────────────────────
+      # TODO: uncomment once GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is added to prod secrets.
+      # - name: Upload to Play Store (internal testing)
+      #   uses: r0adkll/upload-google-play@v1
+      #   with:
+      #     serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+      #     packageName: com.battyesoft.home_quiz
+      #     releaseFiles: flutter_app/build/app/outputs/bundle/release/app-release.aab
+      #     track: internal
+      #     status: completed
+      #     whatsNewDirectory: flutter_app/distribution/whatsnew
+
+      # ── Clean up keystore ────────────────────────────────────────────────
+      - name: Remove keystore
+        if: always()
+        run: rm -f flutter_app/android/home-quiz-release.jks

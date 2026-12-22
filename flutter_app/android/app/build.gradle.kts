@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
@@ -7,11 +8,7 @@ plugins {
 }
 
 // Load key.properties if present (local dev) — CI injects values via env vars instead
-val keyPropertiesFile = rootProject.file("key.properties")
-val keyProperties = Properties()
-if (keyPropertiesFile.exists()) {
-    keyProperties.load(keyPropertiesFile.inputStream())
-}
+// (handled inside signingConfigs below)
 
 android {
     namespace = "com.battyesoft.home_quiz"
@@ -25,17 +22,22 @@ android {
 
     signingConfigs {
         create("release") {
-            val storeFilePath = keyProperties["storeFile"] as String?
-                ?: System.getenv("KEYSTORE_PATH")
-            if (!storeFilePath.isNullOrBlank()) {
-                storeFile = file(storeFilePath)
+            // Read from key.properties (local dev) or environment variables (CI)
+            val keyPropsFile = rootProject.file("key.properties")
+            if (keyPropsFile.exists()) {
+                val keyProps = Properties()
+                keyProps.load(keyPropsFile.inputStream())
+                storeFile = file(keyProps["storeFile"] as String)
+                storePassword = keyProps["storePassword"] as String
+                keyAlias = keyProps["keyAlias"] as String
+                keyPassword = keyProps["keyPassword"] as String
+            } else {
+                // CI: values injected as environment variables
+                storeFile = System.getenv("KEY_STORE_PATH")?.let { file(it) }
+                storePassword = System.getenv("KEY_STORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
             }
-            storePassword = keyProperties["storePassword"] as String?
-                ?: System.getenv("KEYSTORE_PASSWORD") ?: ""
-            keyAlias = keyProperties["keyAlias"] as String?
-                ?: System.getenv("KEY_ALIAS") ?: ""
-            keyPassword = keyProperties["keyPassword"] as String?
-                ?: System.getenv("KEY_PASSWORD") ?: ""
         }
     }
 
