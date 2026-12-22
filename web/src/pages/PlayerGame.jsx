@@ -157,8 +157,23 @@ export default function PlayerGame() {
               )}
             </>
           ) : question.imageUrl ? (
-            <img src={question.imageUrl} alt=""
-              style={{ maxHeight: '150px', maxWidth: '100%', borderRadius: '8px', marginTop: '0.5rem', objectFit: 'contain' }} />
+            <>
+              <img src={question.imageUrl} alt=""
+                style={{ maxHeight: '150px', maxWidth: '100%', borderRadius: '8px', marginTop: '0.5rem', objectFit: 'contain' }} />
+              {question.musicUrl && (
+                <audio
+                  key={question.musicUrl}
+                  src={question.musicUrl}
+                  autoPlay
+                  style={{ display: 'none' }}
+                  onLoadedMetadata={e => {
+                    if ((question.musicStartTime ?? 0) > 0) {
+                      e.target.currentTime = question.musicStartTime
+                    }
+                  }}
+                />
+              )}
+            </>
           ) : null}
         </div>
 
