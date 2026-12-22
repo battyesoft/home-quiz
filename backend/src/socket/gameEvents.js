@@ -202,6 +202,7 @@ function registerGameEvents(io) {
       const chosenOption = options[optionIndex];
       const isCorrect = chosenOption ? chosenOption.is_correct === 1 : false;
       const timedOut = optionIndex === -1;
+      const correctIndex = options.findIndex(o => o.is_correct === 1);
 
       const points = isCorrect ? Math.max(0, Math.floor(1000 * (timeRemaining / timeLimit))) : 0;
 

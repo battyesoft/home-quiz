@@ -473,7 +473,7 @@ test('reconnect mid-question after already answering: receives alreadyAnswered f
 
   // Player answers
   playerSocket.emit('player_answer', { gamePin, questionIndex: q.questionIndex, optionIndex: 0 });
-  await waitFor(hostSocket, 'answer_count');
+  await waitFor(hostSocket, 'player_answered');
 
   // Player disconnects and reconnects
   playerSocket.disconnect();
@@ -507,12 +507,8 @@ test('reconnect while leaderboard showing: receives leaderboard not question', a
 
   hostSocket.emit('host_start_game', { gamePin });
   const q = await waitFor(playerSocket, 'question');
-  const answerAck2 = new Promise((resolve) => {
-    hostSocket.once('answer_count', resolve);
-    playerSocket.once('player_answered', resolve);
-  });
   playerSocket.emit('player_answer', { gamePin, questionIndex: q.questionIndex, optionIndex: 0 });
-  await answerAck2;
+  await waitFor(hostSocket, 'player_answered');
 
   // Host shows leaderboard
   hostSocket.emit('host_next_question', { gamePin });
@@ -553,12 +549,8 @@ test('force-rejoin (new socket, same name+PIN): score preserved after answering 
   // Start game, player answers
   hostSocket.emit('host_start_game', { gamePin });
   const q = await waitFor(playerSocket, 'question');
-  const answerAck3 = new Promise((resolve) => {
-    hostSocket.once('answer_count', resolve);
-    playerSocket.once('player_answered', resolve);
-  });
   playerSocket.emit('player_answer', { gamePin, questionIndex: q.questionIndex, optionIndex: 0 });
-  await answerAck3;
+  await waitFor(hostSocket, 'player_answered');
 
   // Player completely disconnects (simulates force close) BEFORE seeing result
   playerSocket.disconnect();
