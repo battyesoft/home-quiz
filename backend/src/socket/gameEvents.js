@@ -337,6 +337,17 @@ function registerGameEvents(io) {
         )
         .get(socket.id);
 
+      // Also check for active game — emit player_disconnected to host so the
+      // host panel can grey out the player's name in the sidebar.
+      const activeRecord = db
+        .prepare(
+          `SELECT p.name, g.pin, g.host_socket_id
+             FROM players p
+             JOIN games g ON p.game_id = g.id
+            WHERE p.socket_id = ? AND g.state = 'active'`
+        )
+        .get(socket.id);
+
       // Clear socket_id so the player can rejoin
       db.prepare("UPDATE players SET socket_id = '' WHERE socket_id = ?").run(socket.id);
 
@@ -349,6 +360,14 @@ function registerGameEvents(io) {
           .all(record.gameId);
         // Emit to room + directly to host socket via helper
         emitPlayerJoined(db, record.pin, { players: connectedPlayers });
+      }
+
+      // Notify host panel that this player dropped during an active game
+      if (activeRecord && activeRecord.host_socket_id) {
+        io.to(activeRecord.host_socket_id).emit('player_disconnected', {
+          playerName: activeRecord.name,
+          gamePin: activeRecord.pin,
+        });
       }
     });
   });

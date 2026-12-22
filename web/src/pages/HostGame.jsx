@@ -84,6 +84,7 @@ export default function HostGame() {
   const [currentQuestion, setCurrentQuestion] = useState(null)
   const [answerCount, setAnswerCount]       = useState(0)
   const [answeredPlayers, setAnsweredPlayers] = useState(new Map())
+  const [disconnectedPlayers, setDisconnectedPlayers] = useState(new Set())
   const [leaderboard, setLeaderboard]       = useState([])
   const [timeLeft, setTimeLeft]             = useState(0)
   const [questionEnded, setQuestionEnded]   = useState(false)
@@ -178,6 +179,8 @@ export default function HostGame() {
         setPlayers(pl.map(p => p.name ?? p))
       } else if (playerName) {
         setPlayers(prev => [...prev, playerName])
+        // Player reconnected — clear their disconnected state
+        setDisconnectedPlayers(prev => { const n = new Set(prev); n.delete(playerName); return n })
       }
     }
     const onQuestion = (data) => {
@@ -185,6 +188,7 @@ export default function HostGame() {
       setCurrentQuestion(data)
       setAnswerCount(0)
       setAnsweredPlayers(new Map())
+      setDisconnectedPlayers(new Set())  // clear on each new question
       setQuestionEnded(false)
       if (data.totalQuestions) setTotalQuestions(data.totalQuestions)
       clearInterval(timerRef.current)
@@ -202,6 +206,9 @@ export default function HostGame() {
     const onAnswerCount = ({ count }) => setAnswerCount(count)
     const onPlayerAnswered = ({ playerName, correct }) => {
       setAnsweredPlayers(prev => new Map([...prev, [playerName, { correct }]]))
+    }
+    const onPlayerDisconnected = ({ playerName }) => {
+      setDisconnectedPlayers(prev => new Set([...prev, playerName]))
     }
     const onLeaderboard = ({ leaderboard: lb, questionIndex }) => {
       clearInterval(timerRef.current)
@@ -225,22 +232,24 @@ export default function HostGame() {
       sessionStorage.removeItem(`homeQuizGamePin_${quizId}`)
     }
 
-    socket.on('connect',       onConnect)
-    socket.on('player_joined',   onPlayerJoined)
-    socket.on('question',        onQuestion)
-    socket.on('answer_count',    onAnswerCount)
-    socket.on('player_answered', onPlayerAnswered)
-    socket.on('leaderboard',     onLeaderboard)
-    socket.on('game_ended',      onGameEnded)
+    socket.on('connect',            onConnect)
+    socket.on('player_joined',      onPlayerJoined)
+    socket.on('question',           onQuestion)
+    socket.on('answer_count',       onAnswerCount)
+    socket.on('player_answered',    onPlayerAnswered)
+    socket.on('player_disconnected',onPlayerDisconnected)
+    socket.on('leaderboard',        onLeaderboard)
+    socket.on('game_ended',         onGameEnded)
 
     return () => {
-      socket.off('connect',        onConnect)
-      socket.off('player_joined',   onPlayerJoined)
-      socket.off('question',        onQuestion)
-      socket.off('answer_count',    onAnswerCount)
-      socket.off('player_answered', onPlayerAnswered)
-      socket.off('leaderboard',     onLeaderboard)
-      socket.off('game_ended',      onGameEnded)
+      socket.off('connect',            onConnect)
+      socket.off('player_joined',      onPlayerJoined)
+      socket.off('question',           onQuestion)
+      socket.off('answer_count',       onAnswerCount)
+      socket.off('player_answered',    onPlayerAnswered)
+      socket.off('player_disconnected',onPlayerDisconnected)
+      socket.off('leaderboard',        onLeaderboard)
+      socket.off('game_ended',         onGameEnded)
       clearInterval(timerRef.current)
     }
   }, [gamePin])
@@ -645,12 +654,16 @@ export default function HostGame() {
                       : allPlayers.map((p, i) => {
                           const entry = answeredPlayers.get(p)
                           const done = !!entry
-                          const rowBg = done
-                            ? (questionEnded
-                              ? (entry.correct ? 'rgba(38,137,12,0.25)' : 'rgba(226,27,60,0.2)')
-                              : 'rgba(38,137,12,0.2)')
-                            : 'transparent'
-                          const icon = !done ? '○'
+                          const isDisconnected = disconnectedPlayers.has(p)
+                          const rowBg = isDisconnected
+                            ? 'rgba(0,0,0,0.12)'
+                            : done
+                              ? (questionEnded
+                                ? (entry.correct ? 'rgba(38,137,12,0.25)' : 'rgba(226,27,60,0.2)')
+                                : 'rgba(38,137,12,0.2)')
+                              : 'transparent'
+                          const icon = isDisconnected ? '📵'
+                            : !done ? '○'
                             : (questionEnded ? (entry.correct ? '✅' : '❌') : '⏳')
                           return (
                             <div key={i} style={{
@@ -661,7 +674,8 @@ export default function HostGame() {
                               borderRadius: '6px',
                               background: rowBg,
                               fontSize: '0.82rem',
-                              transition: 'background 0.2s ease',
+                              opacity: isDisconnected ? 0.45 : 1,
+                              transition: 'background 0.2s ease, opacity 0.2s ease',
                             }}>
                               <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {p}
