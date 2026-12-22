@@ -1,4 +1,61 @@
 import { useEffect, useRef, useState } from 'react'
+
+const P_COLS = 4, P_ROWS = 3, P_TOTAL = P_COLS * P_ROWS
+
+function PlayerProgressiveImage({ src, timeLimit, answered }) {
+  const [revealedTiles, setRevealedTiles] = useState(new Set())
+  const [tileOrder, setTileOrder] = useState([])
+  const intervalRef = useRef(null)
+
+  useEffect(() => {
+    const indices = Array.from({ length: P_TOTAL }, (_, i) => i)
+    for (let i = indices.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [indices[i], indices[j]] = [indices[j], indices[i]]
+    }
+    setTileOrder(indices)
+    setRevealedTiles(new Set())
+    clearInterval(intervalRef.current)
+    const autoReveal = Math.floor(P_TOTAL * 0.75)
+    const ms = (timeLimit * 1000) / autoReveal
+    let count = 0
+    intervalRef.current = setInterval(() => {
+      count++
+      setRevealedTiles(prev => new Set([...prev, indices[count - 1]]))
+      if (count >= autoReveal) clearInterval(intervalRef.current)
+    }, ms)
+    return () => clearInterval(intervalRef.current)
+  }, [src, timeLimit])
+
+  useEffect(() => {
+    if (answered) {
+      clearInterval(intervalRef.current)
+      setRevealedTiles(new Set(Array.from({ length: P_TOTAL }, (_, i) => i)))
+    }
+  }, [answered])
+
+  return (
+    <div style={{ position: 'relative', maxHeight: '150px', maxWidth: '100%', marginTop: '0.5rem', borderRadius: '8px', overflow: 'hidden', display: 'inline-block', width: '100%' }}>
+      <img src={src} alt="" style={{ maxHeight: '150px', maxWidth: '100%', borderRadius: '8px', objectFit: 'contain', display: 'block', width: '100%' }} />
+      {tileOrder.map(tileIdx => {
+        if (revealedTiles.has(tileIdx)) return null
+        const col = tileIdx % P_COLS
+        const row = Math.floor(tileIdx / P_COLS)
+        return (
+          <div key={tileIdx} style={{
+            position: 'absolute',
+            left: `${col * (100 / P_COLS)}%`,
+            top: `${row * (100 / P_ROWS)}%`,
+            width: `${100 / P_COLS}%`,
+            height: `${100 / P_ROWS}%`,
+            background: '#1a1a2e',
+            transition: 'opacity 0.3s ease',
+          }} />
+        )
+      })}
+    </div>
+  )
+}
 import { useNavigate } from 'react-router-dom'
 import { socket } from '../socket'
 
@@ -158,8 +215,16 @@ export default function PlayerGame() {
             </>
           ) : question.imageUrl ? (
             <>
-              <img src={question.imageUrl} alt=""
-                style={{ maxHeight: '150px', maxWidth: '100%', borderRadius: '8px', marginTop: '0.5rem', objectFit: 'contain' }} />
+              {question.progressiveReveal ? (
+                <PlayerProgressiveImage
+                  src={question.imageUrl}
+                  timeLimit={question.timeLimit ?? 20}
+                  answered={!!answered}
+                />
+              ) : (
+                <img src={question.imageUrl} alt=""
+                  style={{ maxHeight: '150px', maxWidth: '100%', borderRadius: '8px', marginTop: '0.5rem', objectFit: 'contain' }} />
+              )}
               {question.musicUrl && (
                 <audio
                   key={question.musicUrl}

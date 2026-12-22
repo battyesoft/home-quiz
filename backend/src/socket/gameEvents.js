@@ -369,6 +369,7 @@ function emitQuestion(io, db, gamePin, questionIndex) {
     videoUrl: question.video_url,
     musicUrl: question.music_url || '',
     musicStartTime: question.music_start_time ?? 0,
+    progressiveReveal: !!(question.progressive_reveal),
     options,
     correctIndex,
     timeLimit: question.time_limit,
