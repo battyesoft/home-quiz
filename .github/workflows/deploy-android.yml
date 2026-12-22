@@ -72,7 +72,14 @@ jobs:
           retention-days: 7
 
       # ── Upload to Play Store internal track ───────────────────────────────
+      # DISABLED: Play Store API requires at least one existing release on the internal
+      # track created manually before API uploads work. The last run failed with:
+      #   "Package not found: com.battyesoft.home_quiz."
+      # ACTION REQUIRED: Upload the AAB artifact from this workflow manually in
+      # Google Play Console (Internal testing -> Create new release -> upload AAB).
+      # Once that manual release exists, remove the `if: false` line below to re-enable.
       - name: Upload to Play Store (internal testing)
+        if: false
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}

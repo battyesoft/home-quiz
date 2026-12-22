@@ -74,9 +74,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final name = _nameController.text.trim();
     final pin = _pinController.text.trim();
     if (name.isEmpty || pin.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your name and a game PIN.')),
-      );
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(content: Text('Please enter your name and a game PIN.')),
+        );
       return;
     }
     final provider = context.read<GameProvider>();
