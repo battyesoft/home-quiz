@@ -91,6 +91,7 @@ export default function HostGame() {
   const [totalQuestions, setTotalQuestions] = useState(0)
   const [error, setError]                   = useState(null)
   const [lanIp, setLanIp]                   = useState(null)
+  const [showPinOverlay, setShowPinOverlay] = useState(false)
   const timerRef = useRef(null)
 
   // Fetch LAN IP from backend so the QR code works from any host opening
@@ -276,6 +277,35 @@ export default function HostGame() {
     <div className="page"><p style={{ color: '#aaa' }}>Creating game…</p></div>
   )
 
+  // ── PIN / QR overlay (available during all game phases) ─────────────────
+  const pinOverlay = showPinOverlay ? (
+    <div
+      onClick={() => setShowPinOverlay(false)}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 1000,
+        background: 'rgba(0,0,0,0.85)',
+        display: 'flex', flexDirection: 'column',
+        alignItems: 'center', justifyContent: 'center',
+        gap: '1rem', cursor: 'pointer',
+      }}
+    >
+      <p style={{ color: '#aaa', fontSize: '0.85rem', margin: 0 }}>Tap anywhere to close</p>
+      <p style={{ color: '#fff', fontSize: '1rem', fontWeight: 700, margin: 0 }}>
+        Game PIN: <span style={{ fontSize: '3rem', letterSpacing: '0.15em', color: '#864cbf' }}>{gamePin}</span>
+      </p>
+      <QRCodeSVG
+        value={`http://${lanIp || window.location.hostname}:3000/play?pin=${gamePin}`}
+        size={220}
+        bgColor="#2d2d4e"
+        fgColor="#fff"
+        style={{ borderRadius: '12px', padding: '12px', background: '#2d2d4e' }}
+      />
+      <p style={{ color: '#aaa', fontSize: '0.8rem', margin: 0 }}>
+        http://{lanIp || window.location.hostname}:3000/play?pin={gamePin}
+      </p>
+    </div>
+  ) : null
+
   // ── Lobby ────────────────────────────────────────────────────────────────
 
   if (phase === 'lobby') return (
@@ -366,6 +396,7 @@ export default function HostGame() {
     return (
       <div className="hg-question-screen"
         style={{ background: 'linear-gradient(160deg, #1a1a2e 0%, #2d2d4e 100%)' }}>
+        {pinOverlay}
 
         {/* ── Top header ── */}
         <div style={{ padding: '1rem 1.5rem 0.5rem', flexShrink: 0 }}>
@@ -386,6 +417,22 @@ export default function HostGame() {
                 }}
               >
                 ← Lobby
+              </button>
+              <button
+                onClick={() => setShowPinOverlay(true)}
+                title="Show PIN & QR code"
+                style={{
+                  background: 'rgba(255,255,255,0.1)',
+                  border: 'none',
+                  borderRadius: '20px',
+                  padding: '0.3rem 0.8rem',
+                  color: '#fff',
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  opacity: 0.7,
+                }}
+              >
+                📋 {gamePin}
               </button>
               <span style={{
                 background: 'rgba(255,255,255,0.15)',
@@ -677,6 +724,7 @@ export default function HostGame() {
         display: 'flex',
         flexDirection: 'column',
       }}>
+        {pinOverlay}
         {/* Header — title left, Next button top right to match question screen */}
         <div style={{ padding: '1rem 1.5rem 0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -695,6 +743,22 @@ export default function HostGame() {
               }}
             >
               ← Lobby
+            </button>
+            <button
+              onClick={() => setShowPinOverlay(true)}
+              title="Show PIN & QR code"
+              style={{
+                background: 'rgba(255,255,255,0.1)',
+                border: 'none',
+                borderRadius: '20px',
+                padding: '0.3rem 0.8rem',
+                color: '#fff',
+                fontSize: '0.8rem',
+                cursor: 'pointer',
+                opacity: 0.7,
+              }}
+            >
+              📋 {gamePin}
             </button>
             <h1 style={{ fontSize: '2.2rem', fontWeight: 900, margin: 0 }}>
               {phase === 'ended' ? '🏆 Final Results' : '📊 Scores'}
