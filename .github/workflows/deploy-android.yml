@@ -1,11 +1,11 @@
 name: Deploy Android to Play Store
 
-# Triggered when any of the three CI workflows completes on main.
-# A gate step then verifies ALL THREE passed on the same commit before
-# building and deploying -- so a single failing CI blocks the deploy.
+# Triggered when Flutter CI completes on main (Flutter CI is the longest
+# so Backend CI and Web CI are already done by the time it finishes).
+# A gate step verifies ALL THREE passed on the same commit before deploying.
 on:
   workflow_run:
-    workflows: ["Backend CI", "Web CI", "Flutter CI"]
+    workflows: ["Flutter CI"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
