@@ -467,7 +467,7 @@ void main() {
       // player socket (phase → 'ended', socket disconnected) and then remount a
       // fresh HomeScreen via _pumpApp.  This is sufficient to exercise the
       // regression: the new game join in step 2 must NOT show 'Game already started'.
-      unawaited(_runGameToEnd(pin1));
+      unawaited(_runGameToEnd(pin1, leaderboardToGameEndMs: 2000));
 
       // Pump 10 s — enough for host socket setup (~1 s), host_start_game,
       // two host_next_question events (at t≈300ms and t≈800ms), and game_ended.
