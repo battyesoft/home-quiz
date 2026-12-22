@@ -2,6 +2,8 @@
 
 A local Kahoot-style real-time quiz platform. Create quizzes with image/video questions, host live games with QR-code joining, speed-based scoring, and leaderboards — all running on your laptop with Android phones joining over WiFi.
 
+> **New:** MP4/video questions with background music, drag-and-drop question reordering, question progress panel during games, and Google Play CD pipeline on merge to main.
+
 ---
 
 ## Components
