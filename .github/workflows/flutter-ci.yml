@@ -103,6 +103,8 @@ jobs:
         run: |
           HOST_LAN_IP=10.0.2.2 docker compose up -d --build backend web
           for i in $(seq 1 15); do curl -sf http://localhost:3001/health && break; sleep 2; done
+          # Also wait for nginx/web on 3000 — the emulator connects through this
+          for i in $(seq 1 15); do curl -sf http://localhost:3000/api/quizzes && break; sleep 2; done
 
       # Run tests using the cached snapshot — no cold boot
       - name: Run integration tests
