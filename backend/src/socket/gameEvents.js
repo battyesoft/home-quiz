@@ -221,6 +221,8 @@ function registerGameEvents(io) {
         io.to(freshGame.host_socket_id).emit('player_answered', {
           playerName: player.name,
           questionIndex,
+          optionIndex,
+          correct: optionIndex === correctIndex,
         });
       }
 
