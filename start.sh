@@ -19,6 +19,8 @@ fi
 echo "🌐  LAN IP: $LAN_IP"
 echo "🚀  Starting Home Quiz…"
 export HOST_LAN_IP="$LAN_IP"
+# Write to .env so the IP survives Docker daemon restarts (restart: unless-stopped)
+echo "HOST_LAN_IP=$LAN_IP" > "$(dirname "$0")/.env"
 docker compose up -d "$@"
 
 echo ""
