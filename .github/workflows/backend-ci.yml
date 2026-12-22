@@ -1,7 +1,10 @@
 name: Backend CI
 on:
   push:
-    branches: [feature/backend, feature/test-suite, main]
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
 jobs:
   test:
     runs-on: ubuntu-latest

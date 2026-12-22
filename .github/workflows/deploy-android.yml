@@ -44,12 +44,15 @@ jobs:
 
             CONCLUSION=$(gh api \
               "repos/$REPO/actions/workflows/$WF_ID/runs?head_sha=$SHA&per_page=1" \
-              --jq '.workflow_runs[0].conclusion // "pending"')
+              --jq '.workflow_runs[0].conclusion // "not_triggered"')
 
             if [ "$CONCLUSION" = "success" ]; then
               echo "✅ $WORKFLOW_NAME: success"
+            elif [ "$CONCLUSION" = "not_triggered" ]; then
+              # No run for this SHA means no changes in that component — OK to deploy.
+              echo "⏭️  $WORKFLOW_NAME: not triggered (no relevant changes)"
             else
-              echo "⏳ $WORKFLOW_NAME: $CONCLUSION — not all CI passing yet, skipping deploy"
+              echo "❌ $WORKFLOW_NAME: $CONCLUSION — blocking deploy"
               ALL_PASS=false
             fi
           done

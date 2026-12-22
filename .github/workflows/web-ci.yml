@@ -1,7 +1,10 @@
 name: Web CI
 on:
   push:
-    branches: [feature/web, main]
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-ci.yml'
 jobs:
   build:
     name: Web build check
