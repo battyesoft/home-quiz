@@ -53,8 +53,6 @@ function registerGameEvents(io) {
       const db = getDb();
       const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
       if (!game) return socket.emit('error', { message: 'Game not found' });
-      if (game.state !== 'waiting') return socket.emit('error', { message: 'Game already started' });
-
       // Handle reconnect: player with same name already in this game — update socket,
       // re-join the room, and notify the host so they see the reconnected player.
       const existing = db
@@ -65,14 +63,19 @@ function registerGameEvents(io) {
         db.prepare('UPDATE players SET socket_id = ? WHERE id = ?').run(socket.id, existing.id);
         socket.join(gamePin);
         socket.emit('joined', { playerId: existing.id, gamePin, playerName });
-        // Only send currently-connected players; a disconnected player (socket_id = '')
-        // should not appear in the lobby until they reconnect.
         const connectedPlayers = db
           .prepare("SELECT id, name, avatar FROM players WHERE game_id = ? AND socket_id != '' ORDER BY rowid ASC")
           .all(game.id);
         emitPlayerJoined(db, gamePin, { playerName, count: connectedPlayers.length, players: connectedPlayers });
+        // If game is active (player reconnected mid-game), re-send the current question
+        // so they get the right screen and can receive the leaderboard result.
+        if (game.state === 'active') {
+          emitQuestion(io, db, gamePin, game.current_question_index, socket);
+        }
         return;
       }
+
+      if (game.state !== 'waiting') return socket.emit('error', { message: 'Game already started' });
 
       const avatar = playerAvatar || '\uD83E\uDD81';
       const playerId = uuidv4();
@@ -319,8 +322,8 @@ function registerGameEvents(io) {
   });
 }
 
-// Helper: emit the current question to a game room
-function emitQuestion(io, db, gamePin, questionIndex) {
+// Helper: emit the current question to a game room (or a single reconnecting socket)
+function emitQuestion(io, db, gamePin, questionIndex, targetSocket = null) {
   const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
   if (!game) return;
 
@@ -360,9 +363,7 @@ function emitQuestion(io, db, gamePin, questionIndex) {
     .prepare('SELECT COUNT(*) AS c FROM questions WHERE quiz_id = ?')
     .get(game.quiz_id).c;
 
-  // "questionIndex" (not "index") keeps the field name consistent with
-  // the front-end components and the player_answer handler.
-  io.to(gamePin).emit('question', {
+  const payload = {
     questionIndex,
     text: question.text,
     imageUrl: question.image_url,
@@ -374,7 +375,14 @@ function emitQuestion(io, db, gamePin, questionIndex) {
     correctIndex,
     timeLimit: question.time_limit,
     totalQuestions,
-  });
+  };
+
+  // Send to a single reconnecting player, or broadcast to the whole room
+  if (targetSocket) {
+    targetSocket.emit('question', payload);
+  } else {
+    io.to(gamePin).emit('question', payload);
+  }
 }
 
 module.exports = { registerGameEvents };
