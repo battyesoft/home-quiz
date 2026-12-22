@@ -60,6 +60,7 @@ function registerGameEvents(io) {
         .get(game.id, playerName);
 
       if (existing) {
+        if (game.state === 'ended') return socket.emit('error', { message: 'Game already started' });
         db.prepare('UPDATE players SET socket_id = ? WHERE id = ?').run(socket.id, existing.id);
         socket.join(gamePin);
         socket.emit('joined', { playerId: existing.id, gamePin, playerName });
