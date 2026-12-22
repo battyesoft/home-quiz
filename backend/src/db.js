@@ -89,6 +89,11 @@ function initSchema(db) {
   try {
     db.exec("ALTER TABLE questions ADD COLUMN music_start_time INTEGER DEFAULT 0");
   } catch (_) { /* column already present */ }
+
+  // Migration: add question_order column for shuffled game support.
+  try {
+    db.exec("ALTER TABLE games ADD COLUMN question_order TEXT DEFAULT NULL");
+  } catch (_) { /* column already present */ }
 }
 
 module.exports = { getDb };
