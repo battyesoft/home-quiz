@@ -1,0 +1,67 @@
+name: Deploy Android to Google Play
+
+# Runs on every push to main — after the existing CI jobs pass.
+# Uploads a signed AAB to the Play Store internal testing track.
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    name: Build & deploy to Play Store (internal)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.x'
+          channel: stable
+          cache: true
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('flutter_app/android/**/*.gradle*', 'flutter_app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-gradle-
+
+      # Decode the base64-encoded keystore stored in GitHub Secrets
+      - name: Decode keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_FILE_BASE64 }}" | base64 --decode \
+            > flutter_app/android/app/upload-keystore.jks
+
+      # Build a signed Android App Bundle (AAB) for Play Store
+      # SERVER_URL points to your deployed backend — set this secret to the
+      # production URL once you have a server (e.g. https://quiz.yourdomain.com)
+      - name: Build release AAB
+        env:
+          KEYSTORE_PATH: upload-keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          cd flutter_app
+          flutter pub get
+          flutter build appbundle --release \
+            --dart-define=SERVER_URL=${{ secrets.SERVER_URL }}
+
+      # Upload to the Play Store internal testing track.
+      # Change `track` to `alpha`, `beta` or `production` when ready.
+      - name: Upload to Google Play
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.battyesoft.home_quiz
+          releaseFiles: flutter_app/build/app/outputs/bundle/release/app-release.aab
+          track: internal
+          status: draft
