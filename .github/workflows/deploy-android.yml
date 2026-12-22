@@ -52,7 +52,6 @@ jobs:
 
       # ── Build signed AAB ─────────────────────────────────────────────────
       # Version code uses the GitHub run number so each release is unique.
-      # SERVER_URL points to the production backend — set in prod environment secrets.
       - name: Build release AAB
         env:
           KEY_STORE_PATH: ${{ github.workspace }}/flutter_app/android/home-quiz-release.jks
@@ -61,8 +60,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build appbundle --release \
-            --build-number=${{ github.run_number }} \
-            --dart-define=SERVER_URL=${{ secrets.SERVER_URL }}
+            --build-number=${{ github.run_number }}
         working-directory: flutter_app
 
       # ── Upload AAB as artifact ────────────────────────────────────────────
