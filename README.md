@@ -212,3 +212,15 @@ home-quiz/
 ├── start.sh              Wrapper that injects HOST_LAN_IP for QR code
 └── .github/workflows/    CI for all three components
 ```
+
+---
+
+## Play Store (Android)
+
+The app is available on Google Play internal testing. Scan to join:
+
+![Play Store opt-in QR code](docs/play-store-optin-qr.png)
+
+Or open: https://play.google.com/apps/internaltest/4701678439350462980
+
+> To install, your Gmail must be on the testers list. Contact the developer to be added.
