@@ -1,12 +1,13 @@
 name: Deploy Android to Play Store
 
-# Runs on every push to main that touches the Flutter app, or manually.
+# Triggered when any of the three CI workflows completes on main.
+# A gate step then verifies ALL THREE passed on the same commit before
+# building and deploying -- so a single failing CI blocks the deploy.
 on:
-  push:
+  workflow_run:
+    workflows: ["Backend CI", "Web CI", "Flutter CI"]
+    types: [completed]
     branches: [main]
-    paths:
-      - 'flutter_app/**'
-      - '.github/workflows/deploy-android.yml'
   workflow_dispatch:
 
 jobs:
@@ -14,10 +15,55 @@ jobs:
     name: Build AAB and upload to Play Store (internal)
     runs-on: ubuntu-latest
     environment: prod
+    # Skip immediately if the triggering CI workflow itself failed.
+    # workflow_dispatch bypasses the gate entirely (manual override).
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
 
     steps:
+      # ── Gate: all three CI workflows must be green on this commit ─────────
+      - name: Check all CI workflows passed
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA="${{ github.event.workflow_run.head_sha }}"
+          REPO="${{ github.repository }}"
+          ALL_PASS=true
+
+          for WORKFLOW_NAME in "Backend CI" "Web CI" "Flutter CI"; do
+            WF_ID=$(gh api "repos/$REPO/actions/workflows" \
+              --jq ".workflows[] | select(.name == \"$WORKFLOW_NAME\") | .id")
+
+            if [ -z "$WF_ID" ]; then
+              echo "❌ Workflow not found: $WORKFLOW_NAME"
+              ALL_PASS=false
+              continue
+            fi
+
+            CONCLUSION=$(gh api \
+              "repos/$REPO/actions/workflows/$WF_ID/runs?head_sha=$SHA&per_page=1" \
+              --jq '.workflow_runs[0].conclusion // "pending"')
+
+            if [ "$CONCLUSION" = "success" ]; then
+              echo "✅ $WORKFLOW_NAME: success"
+            else
+              echo "⏳ $WORKFLOW_NAME: $CONCLUSION — not all CI passing yet, skipping deploy"
+              ALL_PASS=false
+            fi
+          done
+
+          if [ "$ALL_PASS" = "false" ]; then
+            exit 1
+          fi
+
       # ── Checkout ─────────────────────────────────────────────────────────
       - uses: actions/checkout@v4
+        with:
+          # On workflow_run, HEAD is the ref that triggered the CI, not the
+          # commit it ran on -- check out the exact SHA instead.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       # ── Java (required by Gradle) ─────────────────────────────────────────
       - uses: actions/setup-java@v4
@@ -89,12 +135,6 @@ jobs:
           path: flutter_app/build/app/outputs/bundle/release/app-release.aab
           retention-days: 7
 
-      # ── Upload to Play Store internal track ───────────────────────────────
-      # DISABLED: Play Store API requires at least one existing release on the internal
-      # track created manually before API uploads work. The last run failed with:
-      #   "Package not found: com.battyesoft.home_quiz."
-      # ACTION REQUIRED: Upload the AAB artifact from this workflow manually in
-      # Google Play Console (Internal testing -> Create new release -> upload AAB).
       # ── Upload to Play Store internal track ───────────────────────────────
       - name: Upload to Play Store (internal testing)
         uses: r0adkll/upload-google-play@v1
