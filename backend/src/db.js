@@ -99,6 +99,11 @@ function initSchema(db) {
   try {
     db.exec("ALTER TABLE games ADD COLUMN question_order TEXT DEFAULT NULL");
   } catch (_) { /* column already present */ }
+
+  // Migration: add showing_leaderboard for mid-game reconnect phase tracking.
+  try {
+    db.exec("ALTER TABLE games ADD COLUMN showing_leaderboard INTEGER DEFAULT 0");
+  } catch (_) { /* column already present */ }
 }
 
 module.exports = { getDb };

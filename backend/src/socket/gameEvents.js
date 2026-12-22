@@ -71,7 +71,21 @@ function registerGameEvents(io) {
         // If game is active (player reconnected mid-game), re-send the current question
         // so they get the right screen and can receive the leaderboard result.
         if (game.state === 'active') {
-          emitQuestion(io, db, gamePin, game.current_question_index, socket);
+          if (game.showing_leaderboard) {
+            // Host is on the leaderboard screen -- send them the leaderboard instead
+            const players = db
+              .prepare('SELECT name, total_points, avatar FROM players WHERE game_id = ? ORDER BY total_points DESC')
+              .all(game.id);
+            const leaderboard = players.map((p, i) => ({ name: p.name, points: p.total_points, rank: i + 1, avatar: p.avatar }));
+            socket.emit('leaderboard', { leaderboard, questionIndex: game.current_question_index });
+          } else {
+            // Question is active -- re-send the question, flagging if already answered
+            const alreadyAnswered = !!(db
+              .prepare('SELECT id FROM answers WHERE game_id = ? AND player_id = ? AND question_index = ?')
+              .get(game.id, existing.id, game.current_question_index));
+            const payload = { alreadyAnswered };
+            emitQuestion(io, db, gamePin, game.current_question_index, { emit: (evt, data) => socket.emit(evt, { ...data, ...payload }) });
+          }
         }
         return;
       }
@@ -236,11 +250,13 @@ function registerGameEvents(io) {
         }));
         io.to(gamePin).emit('leaderboard', { leaderboard, questionIndex: game.current_question_index });
         gameTimers.set(gamePin, { ...timer, showingLeaderboard: true });
+        db.prepare("UPDATE games SET showing_leaderboard = 1 WHERE pin = ?").run(gamePin);
         return;
       }
 
       // Second press: advance to next question or end game
       gameTimers.set(gamePin, { ...timer, showingLeaderboard: false });
+      db.prepare("UPDATE games SET showing_leaderboard = 0 WHERE pin = ?").run(gamePin);
       const nextIndex = game.current_question_index + 1;
 
       if (nextIndex < totalQuestions) {
@@ -287,6 +303,7 @@ function registerGameEvents(io) {
       }));
 
       io.to(gamePin).emit('leaderboard', { leaderboard: ranked });
+      db.prepare("UPDATE games SET showing_leaderboard = 1 WHERE pin = ?").run(gamePin);
     });
 
     // ------------------------------------------------------------------ //
@@ -327,6 +344,10 @@ function registerGameEvents(io) {
 function emitQuestion(io, db, gamePin, questionIndex, targetSocket = null) {
   const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
   if (!game) return;
+  // Clear leaderboard phase when a question is (re)sent to the room
+  if (!targetSocket) {
+    db.prepare("UPDATE games SET showing_leaderboard = 0 WHERE pin = ?").run(gamePin);
+  }
 
   // Use stored question order (shuffled or natural) if available
   let question;

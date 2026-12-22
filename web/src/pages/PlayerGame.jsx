@@ -114,7 +114,8 @@ export default function PlayerGame() {
       clearInterval(timerRef.current)
       setQuestion(data)
       setAnswerResult(null)
-      setPhase('question')
+      // If already answered (reconnect), go to answered state rather than question
+      setPhase(data.alreadyAnswered ? 'answered' : 'question')
       setTimeLeft(data.timeLimit ?? 20)
       timerRef.current = setInterval(() => {
         setTimeLeft(t => {
