@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/game_provider.dart';
 import '../theme/kahoot_theme.dart';
 import '../widgets/bubble_background.dart';
@@ -40,6 +41,25 @@ class _HomeScreenState extends State<HomeScreen> {
   final _nameController = TextEditingController();
   final _pinController = TextEditingController();
   String? _scannedServerUrl; // server URL extracted from QR code
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedName();
+  }
+
+  Future<void> _loadSavedName() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('player_name') ?? '';
+    if (saved.isNotEmpty && mounted) {
+      setState(() => _nameController.text = saved);
+    }
+  }
+
+  Future<void> _saveName(String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('player_name', name);
+  }
 
   @override
   void dispose() {
@@ -83,6 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final provider = context.read<GameProvider>();
     provider.connect(pin, name, serverUrl: _scannedServerUrl);
+    _saveName(name);
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const WaitingScreen()),
