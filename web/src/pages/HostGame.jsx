@@ -42,6 +42,16 @@ export default function HostGame() {
       .catch(() => setLanIp(window.location.hostname))
   }, [])
 
+  // Reveal answer early if all real players have answered
+  useEffect(() => {
+    if (phase !== 'question') return
+    if (players.length === 0) return  // no real players, let timer run
+    if (answeredPlayers.size >= players.length) {
+      clearInterval(timerRef.current)
+      setQuestionEnded(true)
+    }
+  }, [answeredPlayers, players, phase])
+
   // Reveal the correct answer only after timeLeft has rendered as 0
   useEffect(() => {
     if (timeLeft === 0 && phase === 'question') {
