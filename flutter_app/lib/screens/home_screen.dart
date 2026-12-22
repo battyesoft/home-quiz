@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/game_provider.dart';
@@ -40,12 +41,21 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _nameController = TextEditingController();
   final _pinController = TextEditingController();
-  String? _scannedServerUrl; // server URL extracted from QR code
+  String? _scannedServerUrl;
+  String _version = '';
 
   @override
   void initState() {
     super.initState();
     _loadSavedName();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final info = await PackageInfo.fromPlatform();
+    if (mounted) {
+      setState(() => _version = 'v${info.version} (${info.buildNumber})');
+    }
   }
 
   Future<void> _loadSavedName() async {
@@ -232,6 +242,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 24),
+                  // Version label
+                  if (_version.isNotEmpty)
+                    Text(
+                      _version,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: KahootColors.textDark.withValues(alpha: 0.35),
+                      ),
+                    ),
                 ],
               ),
             ),
