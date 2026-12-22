@@ -4,7 +4,6 @@ import { QRCodeSVG } from 'qrcode.react'
 import { socket } from '../socket'
 
 const BG_COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
-const ICONS      = ['▲', '◆', '●', '■']
 
 const COLS = 8, ROWS = 6, TOTAL = COLS * ROWS
 
@@ -720,9 +719,6 @@ export default function HostGame() {
                   opacity: questionEnded && !isCorrect ? 0.45 : 1,
                   transition: 'opacity 0.4s ease',
                 }}>
-                  <span style={{ fontSize: '1.6rem', flexShrink: 0, minWidth: '1.8rem', textAlign: 'center' }}>
-                    {ICONS[i]}
-                  </span>
                   <span style={{ flex: 1, fontWeight: 700, fontSize: '1.15rem', lineHeight: 1.3 }}>
                     {typeof opt === 'string' ? opt : opt.text}
                   </span>
