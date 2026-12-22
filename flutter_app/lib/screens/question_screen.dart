@@ -17,13 +17,6 @@ class _QuestionScreenState extends State<QuestionScreen>
   late final num _timeLimit;
   int? _chosen;
 
-  static const List<IconData> _icons = [
-    Icons.change_history, // ▲
-    Icons.diamond,        // ◆
-    Icons.circle,         // ●
-    Icons.square,         // ■
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -70,6 +63,8 @@ class _QuestionScreenState extends State<QuestionScreen>
     final question = provider.currentQuestion;
     final questionIndex = (question['questionIndex'] ?? 0) as num;
     final totalQuestions = (question['totalQuestions'] ?? 1) as num;
+    final questionText = (question['text'] as String?) ?? '';
+    final options = (question['options'] as List?)?.cast<String>() ?? [];
     final answered = _chosen != null;
 
     return Scaffold(
@@ -77,7 +72,7 @@ class _QuestionScreenState extends State<QuestionScreen>
       body: SafeArea(
         child: Column(
           children: [
-            // ── thin timer bar ──────────────────────────────────────────
+            // ── Timer bar ───────────────────────────────────────────────
             AnimatedBuilder(
               animation: _timerCtrl,
               builder: (_, _) {
@@ -98,23 +93,50 @@ class _QuestionScreenState extends State<QuestionScreen>
                 );
               },
             ),
-            // ── question number indicator ───────────────────────────────
+
+            // ── Question card ────────────────────────────────────────────
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(
-                'Question ${questionIndex.toInt() + 1} of ${totalQuestions.toInt()}',
-                style: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      'Question ${questionIndex.toInt() + 1} of ${totalQuestions.toInt()}',
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    if (questionText.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        questionText,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
-            // ── 4 big answer buttons filling the rest of the screen ─────
+
+            // ── 4 answer buttons ─────────────────────────────────────────
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
                 child: Column(
                   children: [
                     Expanded(
@@ -122,7 +144,7 @@ class _QuestionScreenState extends State<QuestionScreen>
                         children: [
                           _AnswerTile(
                             index: 0,
-                            icon: _icons[0],
+                            label: options.isNotEmpty ? options[0] : '',
                             color: KahootColors.answerColors[0],
                             enabled: !answered,
                             chosen: _chosen == 0,
@@ -131,7 +153,7 @@ class _QuestionScreenState extends State<QuestionScreen>
                           const SizedBox(width: 10),
                           _AnswerTile(
                             index: 1,
-                            icon: _icons[1],
+                            label: options.length > 1 ? options[1] : '',
                             color: KahootColors.answerColors[1],
                             enabled: !answered,
                             chosen: _chosen == 1,
@@ -146,7 +168,7 @@ class _QuestionScreenState extends State<QuestionScreen>
                         children: [
                           _AnswerTile(
                             index: 2,
-                            icon: _icons[2],
+                            label: options.length > 2 ? options[2] : '',
                             color: KahootColors.answerColors[2],
                             enabled: !answered,
                             chosen: _chosen == 2,
@@ -155,7 +177,7 @@ class _QuestionScreenState extends State<QuestionScreen>
                           const SizedBox(width: 10),
                           _AnswerTile(
                             index: 3,
-                            icon: _icons[3],
+                            label: options.length > 3 ? options[3] : '',
                             color: KahootColors.answerColors[3],
                             enabled: !answered,
                             chosen: _chosen == 3,
@@ -179,7 +201,7 @@ class _QuestionScreenState extends State<QuestionScreen>
 
 class _AnswerTile extends StatelessWidget {
   final int index;
-  final IconData icon;
+  final String label;
   final Color color;
   final bool enabled;
   final bool chosen;
@@ -187,7 +209,7 @@ class _AnswerTile extends StatelessWidget {
 
   const _AnswerTile({
     required this.index,
-    required this.icon,
+    required this.label,
     required this.color,
     required this.enabled,
     required this.chosen,
@@ -196,17 +218,14 @@ class _AnswerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveOpacity = (enabled || chosen) ? 1.0 : 0.35;
     return Expanded(
       child: GestureDetector(
         onTap: enabled ? onTap : null,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           decoration: BoxDecoration(
-            color: enabled
-                ? color
-                : chosen
-                    ? color
-                    : color.withValues(alpha: 0.35),
+            color: color.withValues(alpha: effectiveOpacity),
             borderRadius: BorderRadius.circular(14),
             boxShadow: [
               BoxShadow(
@@ -217,10 +236,20 @@ class _AnswerTile extends StatelessWidget {
             ],
           ),
           child: Center(
-            child: Icon(
-              icon,
-              color: Colors.white.withValues(alpha: enabled || chosen ? 1.0 : 0.4),
-              size: 56,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: effectiveOpacity),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  height: 1.25,
+                ),
+              ),
             ),
           ),
         ),
