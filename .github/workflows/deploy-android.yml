@@ -72,16 +72,15 @@ jobs:
           retention-days: 7
 
       # ── Upload to Play Store internal track ───────────────────────────────
-      # TODO: uncomment once GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is added to prod secrets.
-      # - name: Upload to Play Store (internal testing)
-      #   uses: r0adkll/upload-google-play@v1
-      #   with:
-      #     serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-      #     packageName: com.battyesoft.home_quiz
-      #     releaseFiles: flutter_app/build/app/outputs/bundle/release/app-release.aab
-      #     track: internal
-      #     status: completed
-      #     whatsNewDirectory: flutter_app/distribution/whatsnew
+      - name: Upload to Play Store (internal testing)
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.battyesoft.home_quiz
+          releaseFiles: flutter_app/build/app/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
+          whatsNewDirectory: flutter_app/distribution/whatsnew
 
       # ── Clean up keystore ────────────────────────────────────────────────
       - name: Remove keystore
