@@ -7,6 +7,7 @@ const EMPTY_QUESTION = () => ({
   videoUrl: '',
   musicUrl: '',
   musicStartTime: 0,
+  progressiveReveal: false,
   timeLimit: 20,
   options: ['', '', '', ''],
   correctIndex: 0,
@@ -65,6 +66,7 @@ export default function QuizEditor() {
               videoUrl: q.videoUrl || '',
               musicUrl: q.musicUrl || '',
               musicStartTime: q.musicStartTime ?? 0,
+              progressiveReveal: !!(q.progressiveReveal),
               musicStartTime: q.musicStartTime ?? 0,
               timeLimit: q.timeLimit || 20,
               options: q.options?.map(o => typeof o === 'string' ? o : o.text) || ['', '', '', ''],
@@ -122,6 +124,7 @@ export default function QuizEditor() {
       videoUrl: src.videoUrl,
       musicUrl: src.musicUrl,
       musicStartTime: src.musicStartTime ?? 0,
+      progressiveReveal: !!(src.progressiveReveal),
       timeLimit: src.timeLimit,
       options: [...src.options],
       correctIndex: src.correctIndex,
@@ -221,6 +224,8 @@ export default function QuizEditor() {
             videoUrl: q.videoUrl,
             musicUrl: q.musicUrl,
             musicStartTime: q.musicStartTime ?? 0,
+            progressiveReveal: !!(q.progressiveReveal),
+            progressiveReveal: !!(q.progressiveReveal),
             timeLimit: q.timeLimit,
             options: q.options.map((text, i) => ({ text, isCorrect: i === q.correctIndex })),
           }),
@@ -466,6 +471,26 @@ export default function QuizEditor() {
                 </label>
               )}
             </div>
+          )}
+
+          {/* Progressive reveal toggle -- only for image questions */}
+          {(q.imageUrl || q.videoUrl) && !q.videoUrl && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.6rem', cursor: 'pointer', fontSize: '0.82rem', color: q.progressiveReveal ? '#1368ce' : '#888' }}>
+              <span style={{
+                display: 'inline-flex', alignItems: 'center',
+                width: '36px', height: '20px', borderRadius: '10px',
+                background: q.progressiveReveal ? '#1368ce' : 'rgba(255,255,255,0.15)',
+                transition: 'background 0.2s', position: 'relative', flexShrink: 0,
+              }}>
+                <span style={{
+                  width: '14px', height: '14px', borderRadius: '50%', background: '#fff',
+                  position: 'absolute', left: q.progressiveReveal ? '19px' : '3px',
+                  transition: 'left 0.2s',
+                }} />
+              </span>
+              <input type="checkbox" checked={!!(q.progressiveReveal)} onChange={e => updateQuestion(activeIdx, 'progressiveReveal', e.target.checked)} style={{ display: 'none' }} />
+              🔍 Reveal image gradually during question
+            </label>
           )}
         </div>
 

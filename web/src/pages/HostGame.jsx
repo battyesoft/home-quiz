@@ -6,6 +6,65 @@ import { socket } from '../socket'
 const BG_COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
 const ICONS      = ['▲', '◆', '●', '■']
 
+const COLS = 5, ROWS = 4, TOTAL = COLS * ROWS
+
+function ProgressiveTileImage({ src, timeLimit, questionEnded, style }) {
+  const [revealedTiles, setRevealedTiles] = useState(new Set())
+  const [tileOrder, setTileOrder] = useState([])
+  const intervalRef = useRef(null)
+
+  useEffect(() => {
+    // Build a shuffled order of tile indices for this question
+    const indices = Array.from({ length: TOTAL }, (_, i) => i)
+    for (let i = indices.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [indices[i], indices[j]] = [indices[j], indices[i]]
+    }
+    setTileOrder(indices)
+    setRevealedTiles(new Set())
+    clearInterval(intervalRef.current)
+    // Reveal ~75% of tiles progressively; last 25% only on questionEnded
+    const autoReveal = Math.floor(TOTAL * 0.75)
+    const ms = (timeLimit * 1000) / autoReveal
+    let count = 0
+    intervalRef.current = setInterval(() => {
+      count++
+      setRevealedTiles(prev => new Set([...prev, indices[count - 1]]))
+      if (count >= autoReveal) clearInterval(intervalRef.current)
+    }, ms)
+    return () => clearInterval(intervalRef.current)
+  }, [src, timeLimit])
+
+  useEffect(() => {
+    if (questionEnded) {
+      clearInterval(intervalRef.current)
+      setRevealedTiles(new Set(Array.from({ length: TOTAL }, (_, i) => i)))
+    }
+  }, [questionEnded])
+
+  return (
+    <div style={{ ...style, position: 'relative' }}>
+      <img src={src} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+      {tileOrder.map((tileIdx, _) => {
+        if (revealedTiles.has(tileIdx)) return null
+        const col = tileIdx % COLS
+        const row = Math.floor(tileIdx / COLS)
+        return (
+          <div key={tileIdx} style={{
+            position: 'absolute',
+            left: `${col * (100 / COLS)}%`,
+            top: `${row * (100 / ROWS)}%`,
+            width: `${100 / COLS}%`,
+            height: `${100 / ROWS}%`,
+            background: '#1a1a2e',
+            transition: 'opacity 0.3s ease',
+          }} />
+        )
+      })}
+    </div>
+  )
+}
+
 const PREVIEW_PLAYERS = [
   { name: 'Alice', avatar: '🦁' },
   { name: 'Bob',   avatar: '🐯' },
@@ -433,19 +492,35 @@ export default function HostGame() {
                 </>
               ) : currentQuestion.imageUrl ? (
                 <>
-                  <img
-                    src={currentQuestion.imageUrl}
-                    alt=""
-                    style={{
-                      flex: '1 1 0',
-                      minHeight: 0,
-                      width: '100%',
-                      maxWidth: '90%',
-                      borderRadius: '12px',
-                      objectFit: 'contain',
-                      marginTop: '0.75rem',
-                    }}
-                  />
+                  {currentQuestion.progressiveReveal ? (
+                    <ProgressiveTileImage                      src={currentQuestion.imageUrl}
+                      timeLimit={currentQuestion.timeLimit ?? 20}
+                      questionEnded={questionEnded}
+                      style={{
+                        flex: '1 1 0',
+                        minHeight: 0,
+                        width: '100%',
+                        maxWidth: '90%',
+                        marginTop: '0.75rem',
+                        borderRadius: '12px',
+                        overflow: 'hidden',
+                      }}
+                    />
+                  ) : (
+                    <img
+                      src={currentQuestion.imageUrl}
+                      alt=""
+                      style={{
+                        flex: '1 1 0',
+                        minHeight: 0,
+                        width: '100%',
+                        maxWidth: '90%',
+                        borderRadius: '12px',
+                        objectFit: 'contain',
+                        marginTop: '0.75rem',
+                      }}
+                    />
+                  )}
                   {currentQuestion.musicUrl && (
                     <audio
                       key={currentQuestion.musicUrl}

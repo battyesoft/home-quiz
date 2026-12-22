@@ -60,8 +60,9 @@ router.get('/:id', (req, res) => {
     q.videoUrl = q.video_url || '';
     q.musicUrl = q.music_url || '';
     q.musicStartTime = q.music_start_time ?? 0;
+    q.progressiveReveal = !!(q.progressive_reveal);
     q.timeLimit = q.time_limit ?? 20;
-    delete q.image_url; delete q.video_url; delete q.music_url; delete q.music_start_time; delete q.time_limit;
+    delete q.image_url; delete q.video_url; delete q.music_url; delete q.music_start_time; delete q.progressive_reveal; delete q.time_limit;
   }
 
   res.json({ ...quiz, questions });
@@ -107,7 +108,7 @@ router.delete('/:id', (req, res) => {
 
 // POST /api/quizzes/:id/questions
 router.post('/:id/questions', (req, res) => {
-  const { text, imageUrl = '', videoUrl = '', musicUrl = '', musicStartTime = 0, timeLimit = 20, options = [] } = req.body;
+  const { text, imageUrl = '', videoUrl = '', musicUrl = '', musicStartTime = 0, progressiveReveal = false, timeLimit = 20, options = [] } = req.body;
   if (!text) return res.status(400).json({ error: 'text is required' });
 
   const db = getDb();
@@ -120,10 +121,10 @@ router.post('/:id/questions', (req, res) => {
 
   const qResult = db
     .prepare(
-      `INSERT INTO questions (quiz_id, text, image_url, video_url, music_url, music_start_time, time_limit, order_index)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO questions (quiz_id, text, image_url, video_url, music_url, music_start_time, progressive_reveal, time_limit, order_index)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(quiz.id, text, imageUrl, videoUrl, musicUrl, musicStartTime, timeLimit, maxOrder + 1);
+    .run(quiz.id, text, imageUrl, videoUrl, musicUrl, musicStartTime, progressiveReveal ? 1 : 0, timeLimit, maxOrder + 1);
 
   const questionId = qResult.lastInsertRowid;
 
