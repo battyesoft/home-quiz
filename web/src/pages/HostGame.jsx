@@ -175,18 +175,17 @@ export default function HostGame() {
     }
   }, [gamePin])
 
+  const [shuffleOn, setShuffleOn] = useState(false)
+
   const startGame = () => {
     if (players.length === 0) {
-      // No real players — inject 5 preview players with random scores so the
-      // leaderboard layout has something to show. Scores are pre-generated once
-      // and merged into every leaderboard event (they don't answer questions).
       const fake = PREVIEW_PLAYERS.map(p => ({
         ...p,
         score: Math.floor(Math.random() * 5000) + 500,
       })).sort((a, b) => b.score - a.score)
       fakePlayers.current = fake
     }
-    socket.emit('host_start_game', { gamePin })
+    socket.emit('host_start_game', { gamePin, shuffle: shuffleOn })
   }
   const nextQuestion = () => socket.emit('host_next_question', { gamePin })
   const returnToLobby = () => {
@@ -254,6 +253,25 @@ export default function HostGame() {
       {players.length === 0 && (
         <p style={{ color: '#aaa', marginTop: '0.5rem', fontSize: '0.85rem' }}>No players yet — preview players will be added automatically</p>
       )}
+
+      {/* Shuffle toggle */}
+      <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '1rem', cursor: 'pointer', fontSize: '0.9rem', color: shuffleOn ? '#d89e00' : '#aaa' }}>
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: '44px', height: '24px', borderRadius: '12px',
+          background: shuffleOn ? '#d89e00' : 'rgba(255,255,255,0.15)',
+          transition: 'background 0.2s',
+          position: 'relative', flexShrink: 0,
+        }}>
+          <span style={{
+            width: '18px', height: '18px', borderRadius: '50%', background: '#fff',
+            position: 'absolute', left: shuffleOn ? '23px' : '3px',
+            transition: 'left 0.2s',
+          }} />
+        </span>
+        <input type="checkbox" checked={shuffleOn} onChange={e => setShuffleOn(e.target.checked)} style={{ display: 'none' }} />
+        🔀 Shuffle questions
+      </label>
       <button
         className="btn btn-secondary"
         style={{ marginTop: '1rem', fontSize: '0.9rem', opacity: 0.7 }}

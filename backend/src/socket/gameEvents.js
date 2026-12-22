@@ -98,13 +98,27 @@ function registerGameEvents(io) {
     // ------------------------------------------------------------------ //
     //  host_start_game { gamePin }                                         //
     // ------------------------------------------------------------------ //
-    socket.on('host_start_game', ({ gamePin } = {}) => {
+    socket.on('host_start_game', ({ gamePin, shuffle } = {}) => {
       if (!gamePin) return;
       const db = getDb();
       const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
       if (!game) return socket.emit('error', { message: 'Game not found' });
 
-      db.prepare("UPDATE games SET state = 'active', current_question_index = 0 WHERE pin = ?").run(gamePin);
+      // Build question order: shuffled if requested, else natural order
+      const allQuestions = db
+        .prepare('SELECT id FROM questions WHERE quiz_id = ? ORDER BY order_index ASC, id ASC')
+        .all(game.quiz_id);
+      let questionIds = allQuestions.map(q => q.id);
+      if (shuffle) {
+        for (let i = questionIds.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [questionIds[i], questionIds[j]] = [questionIds[j], questionIds[i]];
+        }
+      }
+
+      db.prepare(
+        "UPDATE games SET state = 'active', current_question_index = 0, question_order = ? WHERE pin = ?"
+      ).run(JSON.stringify(questionIds), gamePin);
 
       emitQuestion(io, db, gamePin, 0);
     });
@@ -129,12 +143,21 @@ function registerGameEvents(io) {
         .get(game.id, player.id, questionIndex);
       if (existing) return;
 
-      // Fetch the question at this index
-      const question = db
-        .prepare(
-          'SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC, id ASC LIMIT 1 OFFSET ?'
-        )
-        .get(game.quiz_id, questionIndex);
+      // Fetch the question at this index (respecting shuffle order)
+      let question;
+      if (game.question_order) {
+        const order = JSON.parse(game.question_order);
+        const questionId = order[questionIndex];
+        question = questionId != null
+          ? db.prepare('SELECT * FROM questions WHERE id = ?').get(questionId)
+          : null;
+      } else {
+        question = db
+          .prepare(
+            'SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC, id ASC LIMIT 1 OFFSET ?'
+          )
+          .get(game.quiz_id, questionIndex);
+      }
       if (!question) return;
 
       const timer = gameTimers.get(gamePin);
@@ -301,11 +324,20 @@ function emitQuestion(io, db, gamePin, questionIndex) {
   const game = db.prepare('SELECT * FROM games WHERE pin = ?').get(gamePin);
   if (!game) return;
 
-  const question = db
-    .prepare(
-      'SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC, id ASC LIMIT 1 OFFSET ?'
-    )
-    .get(game.quiz_id, questionIndex);
+  // Use stored question order (shuffled or natural) if available
+  let question;
+  if (game.question_order) {
+    const order = JSON.parse(game.question_order);
+    const questionId = order[questionIndex];
+    if (questionId == null) return;
+    question = db.prepare('SELECT * FROM questions WHERE id = ?').get(questionId);
+  } else {
+    question = db
+      .prepare(
+        'SELECT * FROM questions WHERE quiz_id = ? ORDER BY order_index ASC, id ASC LIMIT 1 OFFSET ?'
+      )
+      .get(game.quiz_id, questionIndex);
+  }
 
   if (!question) return;
 
