@@ -313,10 +313,28 @@ void main() {
       // viewport is ~556 dp tall and ensureVisible puts the button at y≈585,
       // which may coincide with the ghost position.
       FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pump(const Duration(milliseconds: 400)); // keyboard slide-out
+      // Use pumpAndSettle (up to 3 s) instead of a fixed 400 ms so that slow
+      // CI emulators have enough wall-clock time for the keyboard to fully
+      // slide out before we scroll to the join button.
+      try {
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 50),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 3),
+        );
+      } on FlutterError {
+        // BubbleBackground's looping animation prevents full settling; that's fine.
+      }
       await tester.ensureVisible(find.byKey(const Key('home-join-button')));
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pump();
+      try {
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 50),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 1),
+        );
+      } on FlutterError {
+        // BubbleBackground loop
+      }
       await tester.tap(
         find.byKey(const Key('home-join-button')),
         warnIfMissed: false,
