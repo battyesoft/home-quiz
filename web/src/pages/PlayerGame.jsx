@@ -114,15 +114,19 @@ export default function PlayerGame() {
       clearInterval(timerRef.current)
       setQuestion(data)
       setAnswerResult(null)
-      // If already answered (reconnect), go to answered state rather than question
-      setPhase(data.alreadyAnswered ? 'answered' : 'question')
-      setTimeLeft(data.timeLimit ?? 20)
-      timerRef.current = setInterval(() => {
-        setTimeLeft(t => {
-          if (t <= 1) { clearInterval(timerRef.current); return 0 }
-          return t - 1
-        })
-      }, 1000)
+      // alreadyAnswered: player answered before or question has already ended
+      const done = data.alreadyAnswered || data.questionEnded
+      setPhase(done ? 'answered' : 'question')
+      const tl = data.timeLimit ?? 20
+      setTimeLeft(tl)
+      if (!done && tl > 0) {
+        timerRef.current = setInterval(() => {
+          setTimeLeft(t => {
+            if (t <= 1) { clearInterval(timerRef.current); return 0 }
+            return t - 1
+          })
+        }, 1000)
+      }
     }
     const onAnswerResult = (data) => {
       clearInterval(timerRef.current)

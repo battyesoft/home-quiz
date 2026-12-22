@@ -131,8 +131,9 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     newSocket.on('question', (data) {
       if (!identical(_socket, newSocket)) return;
       currentQuestion = Map<String, dynamic>.from(data as Map);
-      final alreadyAnswered = currentQuestion!['alreadyAnswered'] == true;
-      phase = alreadyAnswered ? 'answered' : 'question';
+      final alreadyAnswered = currentQuestion['alreadyAnswered'] == true;
+      final questionEnded = currentQuestion['questionEnded'] == true;
+      phase = (alreadyAnswered || questionEnded) ? 'answered' : 'question';
       _notifyIfAlive();
     });
 

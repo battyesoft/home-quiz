@@ -79,11 +79,23 @@ function registerGameEvents(io) {
             const leaderboard = players.map((p, i) => ({ name: p.name, points: p.total_points, rank: i + 1, avatar: p.avatar }));
             socket.emit('leaderboard', { leaderboard, questionIndex: game.current_question_index });
           } else {
-            // Question is active -- re-send the question, flagging if already answered
+            // Question is active -- calculate remaining time
+            const timer = gameTimers.get(gamePin);
+            const elapsed = timer ? Math.floor((Date.now() - timer.questionStartTime) / 1000) : 999;
+            const timeLimit = timer ? (timer.timeLimit ?? 20) : 20;
+            const timeRemaining = Math.max(0, timeLimit - elapsed);
+            const questionEnded = timeRemaining <= 0;
+
             const alreadyAnswered = !!(db
               .prepare('SELECT id FROM answers WHERE game_id = ? AND player_id = ? AND question_index = ?')
               .get(game.id, existing.id, game.current_question_index));
-            const payload = { alreadyAnswered };
+
+            // Build a payload that overrides timeLimit with what's remaining, and flags state
+            const payload = {
+              alreadyAnswered: alreadyAnswered || questionEnded,
+              questionEnded,
+              timeLimit: timeRemaining,
+            };
             emitQuestion(io, db, gamePin, game.current_question_index, { emit: (evt, data) => socket.emit(evt, { ...data, ...payload }) });
           }
         }
