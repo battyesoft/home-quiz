@@ -1,7 +1,10 @@
 name: Flutter CI
 on:
   push:
-    branches: [feature/flutter, feature/test-suite, main]
+    branches: [main]
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/flutter-ci.yml'
 jobs:
   test:
     name: Flutter unit & widget tests
