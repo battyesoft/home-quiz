@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
+import 'game_end_screen.dart';
 import 'leaderboard_screen.dart';
 
 class ResultScreen extends StatefulWidget {
@@ -41,6 +42,14 @@ class _ResultScreenState extends State<ResultScreen>
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
+            );
+          });
+        } else if (provider.phase == 'ended') {
+          // Edge case: game_ended arrives before leaderboard is shown.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const GameEndScreen()),
             );
           });
         }
