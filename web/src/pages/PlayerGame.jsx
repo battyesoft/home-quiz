@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-const P_COLS = 4, P_ROWS = 3, P_TOTAL = P_COLS * P_ROWS
+const P_COLS = 6, P_ROWS = 5, P_TOTAL = P_COLS * P_ROWS
 
 function PlayerProgressiveImage({ src, timeLimit, answered }) {
   const [revealedTiles, setRevealedTiles] = useState(new Set())
@@ -16,8 +16,8 @@ function PlayerProgressiveImage({ src, timeLimit, answered }) {
     setTileOrder(indices)
     setRevealedTiles(new Set())
     clearInterval(intervalRef.current)
-    const autoReveal = Math.floor(P_TOTAL * 0.75)
-    const ms = (timeLimit * 1000) / autoReveal
+    const autoReveal = Math.floor(P_TOTAL * 0.9)
+    const ms = (timeLimit * 1000 * 0.55) / autoReveal
     let count = 0
     intervalRef.current = setInterval(() => {
       count++

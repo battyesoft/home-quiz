@@ -6,7 +6,7 @@ import { socket } from '../socket'
 const BG_COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
 const ICONS      = ['▲', '◆', '●', '■']
 
-const COLS = 5, ROWS = 4, TOTAL = COLS * ROWS
+const COLS = 8, ROWS = 6, TOTAL = COLS * ROWS
 
 function ProgressiveTileImage({ src, timeLimit, questionEnded, style }) {
   const [revealedTiles, setRevealedTiles] = useState(new Set())
@@ -24,8 +24,8 @@ function ProgressiveTileImage({ src, timeLimit, questionEnded, style }) {
     setRevealedTiles(new Set())
     clearInterval(intervalRef.current)
     // Reveal ~75% of tiles progressively; last 25% only on questionEnded
-    const autoReveal = Math.floor(TOTAL * 0.75)
-    const ms = (timeLimit * 1000) / autoReveal
+    const autoReveal = Math.floor(TOTAL * 0.9)
+    const ms = (timeLimit * 1000 * 0.55) / autoReveal
     let count = 0
     intervalRef.current = setInterval(() => {
       count++
