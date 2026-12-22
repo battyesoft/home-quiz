@@ -83,7 +83,7 @@ export default function HostGame() {
   const [players, setPlayers]               = useState([])
   const [currentQuestion, setCurrentQuestion] = useState(null)
   const [answerCount, setAnswerCount]       = useState(0)
-  const [answeredPlayers, setAnsweredPlayers] = useState(new Set())
+  const [answeredPlayers, setAnsweredPlayers] = useState(new Map())
   const [leaderboard, setLeaderboard]       = useState([])
   const [timeLeft, setTimeLeft]             = useState(0)
   const [questionEnded, setQuestionEnded]   = useState(false)
@@ -184,7 +184,7 @@ export default function HostGame() {
       setPhase('question')
       setCurrentQuestion(data)
       setAnswerCount(0)
-      setAnsweredPlayers(new Set())
+      setAnsweredPlayers(new Map())
       setQuestionEnded(false)
       if (data.totalQuestions) setTotalQuestions(data.totalQuestions)
       clearInterval(timerRef.current)
@@ -200,8 +200,8 @@ export default function HostGame() {
       }, 1000)
     }
     const onAnswerCount = ({ count }) => setAnswerCount(count)
-    const onPlayerAnswered = ({ playerName }) => {
-      setAnsweredPlayers(prev => new Set([...prev, playerName]))
+    const onPlayerAnswered = ({ playerName, correct }) => {
+      setAnsweredPlayers(prev => new Map([...prev, [playerName, { correct }]]))
     }
     const onLeaderboard = ({ leaderboard: lb, questionIndex }) => {
       clearInterval(timerRef.current)
@@ -587,8 +587,7 @@ export default function HostGame() {
 
             {/* Left: question progress panel */}
             <div className="hg-question-sidebar">
-              <p style={{
-                fontWeight: 700,
+              <p style={{                fontWeight: 700,
                 fontSize: '0.85rem',
                 borderBottom: '1px solid rgba(255,255,255,0.1)',
                 paddingBottom: '0.5rem',
@@ -602,7 +601,9 @@ export default function HostGame() {
                   const isCurrent  = i === currentQuestion?.questionIndex
                   const isDone     = completedQuestions.has(i)
                   return (
-                    <div key={i} style={{
+                    <div key={i}
+                      ref={isCurrent ? (el => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })) : null}
+                      style={{
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -642,7 +643,15 @@ export default function HostGame() {
                     {allPlayers.length === 0
                       ? <p style={{ color: '#888', fontSize: '0.8rem' }}>No players yet</p>
                       : allPlayers.map((p, i) => {
-                          const done = answeredPlayers.has(p)
+                          const entry = answeredPlayers.get(p)
+                          const done = !!entry
+                          const rowBg = done
+                            ? (questionEnded
+                              ? (entry.correct ? 'rgba(38,137,12,0.25)' : 'rgba(226,27,60,0.2)')
+                              : 'rgba(38,137,12,0.2)')
+                            : 'transparent'
+                          const icon = !done ? '○'
+                            : (questionEnded ? (entry.correct ? '✅' : '❌') : '⏳')
                           return (
                             <div key={i} style={{
                               display: 'flex',
@@ -650,7 +659,7 @@ export default function HostGame() {
                               alignItems: 'center',
                               padding: '0.25rem 0.4rem',
                               borderRadius: '6px',
-                              background: done ? 'rgba(38,137,12,0.2)' : 'transparent',
+                              background: rowBg,
                               fontSize: '0.82rem',
                               transition: 'background 0.2s ease',
                             }}>
@@ -658,7 +667,7 @@ export default function HostGame() {
                                 {p}
                               </span>
                               <span style={{ marginLeft: '0.4rem', flexShrink: 0, fontSize: '0.9rem' }}>
-                                {done ? '✅' : '○'}
+                                {icon}
                               </span>
                             </div>
                           )
@@ -688,7 +697,7 @@ export default function HostGame() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.75rem',
-                  minHeight: '80px',
+                  minHeight: '96px',
                   border: isCorrect ? '3px solid #fff' : '3px solid transparent',
                   boxShadow: isCorrect ? '0 0 16px rgba(255,255,255,0.25)' : 'none',
                   opacity: questionEnded && !isCorrect ? 0.45 : 1,
@@ -697,7 +706,7 @@ export default function HostGame() {
                   <span style={{ fontSize: '1.6rem', flexShrink: 0, minWidth: '1.8rem', textAlign: 'center' }}>
                     {ICONS[i]}
                   </span>
-                  <span style={{ flex: 1, fontWeight: 700, fontSize: '1rem', lineHeight: 1.3 }}>
+                  <span style={{ flex: 1, fontWeight: 700, fontSize: '1.15rem', lineHeight: 1.3 }}>
                     {typeof opt === 'string' ? opt : opt.text}
                   </span>
                   {isCorrect && <span style={{ fontSize: '1.4rem', flexShrink: 0 }}>✓</span>}

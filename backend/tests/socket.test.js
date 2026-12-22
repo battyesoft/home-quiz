@@ -412,3 +412,226 @@ test('joining ended game returns error; new game join still works', async () => 
 
   newHostSocket.disconnect();
 });
+
+// ── Reconnect / rejoin mid-game scenarios ─────────────────────────────────
+
+test('reconnect mid-question (not yet answered): receives question with remaining time', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+  playerSocket.emit('player_join', { gamePin, playerName: 'Reconnect1' });
+  await waitFor(playerSocket, 'joined');
+
+  // Start the game
+  hostSocket.emit('host_start_game', { gamePin });
+  const q = await waitFor(playerSocket, 'question');
+  expect(q.timeLimit).toBeGreaterThan(0);
+
+  // Player disconnects and reconnects without answering
+  playerSocket.disconnect();
+  const player2 = connect('player2');
+  await new Promise((r) => player2.on('connect', r));
+
+  const rejoinQ = waitFor(player2, 'question');
+  player2.emit('player_join', { gamePin, playerName: 'Reconnect1' });
+  await waitFor(player2, 'joined');
+  const rq = await rejoinQ;
+
+  expect(rq.questionIndex).toBe(q.questionIndex);
+  expect(rq.alreadyAnswered).toBeFalsy();         // hasn't answered yet
+  expect(rq.questionEnded).toBeFalsy();           // question still active
+  expect(rq.timeLimit).toBeGreaterThanOrEqual(0); // remaining time passed
+
+  player2.disconnect();
+});
+
+test('reconnect mid-question after already answering: receives alreadyAnswered flag', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+  playerSocket.emit('player_join', { gamePin, playerName: 'Reconnect2' });
+  await waitFor(playerSocket, 'joined');
+
+  hostSocket.emit('host_start_game', { gamePin });
+  const q = await waitFor(playerSocket, 'question');
+
+  // Player answers
+  playerSocket.emit('player_answer', { gamePin, questionIndex: q.questionIndex, optionIndex: 0 });
+  await waitFor(hostSocket, 'answer_count');
+
+  // Player disconnects and reconnects
+  playerSocket.disconnect();
+  const player2 = connect('player2');
+  await new Promise((r) => player2.on('connect', r));
+
+  const rejoinQ = waitFor(player2, 'question');
+  player2.emit('player_join', { gamePin, playerName: 'Reconnect2' });
+  await waitFor(player2, 'joined');
+  const rq = await rejoinQ;
+
+  expect(rq.alreadyAnswered).toBe(true); // already answered -- should not be able to answer again
+
+  player2.disconnect();
+});
+
+test('reconnect while leaderboard showing: receives leaderboard not question', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+  playerSocket.emit('player_join', { gamePin, playerName: 'Reconnect3' });
+  await waitFor(playerSocket, 'joined');
+
+  hostSocket.emit('host_start_game', { gamePin });
+  const q = await waitFor(playerSocket, 'question');
+  const answerAck2 = new Promise((resolve) => {
+    hostSocket.once('answer_count', resolve);
+    playerSocket.once('player_answered', resolve);
+  });
+  playerSocket.emit('player_answer', { gamePin, questionIndex: q.questionIndex, optionIndex: 0 });
+  await answerAck2;
+
+  // Host shows leaderboard
+  hostSocket.emit('host_next_question', { gamePin });
+  await waitFor(hostSocket, 'leaderboard');
+
+  // Player disconnects and reconnects while leaderboard is showing
+  playerSocket.disconnect();
+  const player2 = connect('player2');
+  await new Promise((r) => player2.on('connect', r));
+
+  const rejoinLb = waitFor(player2, 'leaderboard');
+  player2.emit('player_join', { gamePin, playerName: 'Reconnect3' });
+  await waitFor(player2, 'joined');
+  const lb = await rejoinLb;
+
+  expect(lb.leaderboard).toBeDefined();
+  expect(lb.leaderboard.length).toBeGreaterThan(0);
+  expect(lb.leaderboard[0].name).toBe('Reconnect3');
+
+  player2.disconnect();
+});
+
+test('force-rejoin (new socket, same name+PIN): score preserved after answering Q1', async () => {
+  const { gamePin } = await createGameFixture();
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+  playerSocket.emit('player_join', { gamePin, playerName: 'Reconnect4' });
+  await waitFor(playerSocket, 'joined');
+
+  // Start game, player answers
+  hostSocket.emit('host_start_game', { gamePin });
+  const q = await waitFor(playerSocket, 'question');
+  const answerAck3 = new Promise((resolve) => {
+    hostSocket.once('answer_count', resolve);
+    playerSocket.once('player_answered', resolve);
+  });
+  playerSocket.emit('player_answer', { gamePin, questionIndex: q.questionIndex, optionIndex: 0 });
+  await answerAck3;
+
+  // Player completely disconnects (simulates force close) BEFORE seeing result
+  playerSocket.disconnect();
+
+  // Player "relaunches" with a fresh socket using the same name+PIN
+  const freshSocket = connect('fresh');
+  await new Promise((r) => freshSocket.on('connect', r));
+
+  freshSocket.emit('player_join', { gamePin, playerName: 'Reconnect4' });
+  const joinedEvent = await waitFor(freshSocket, 'joined');
+  expect(joinedEvent.playerName).toBe('Reconnect4');
+
+  // Reconnect should receive alreadyAnswered=true (already answered Q1)
+  const rq = await waitFor(freshSocket, 'question');
+  expect(rq.alreadyAnswered).toBe(true);
+
+  freshSocket.disconnect();
+});
+
+test('reconnect after question timer expires: receives questionEnded flag', async () => {
+  // Use a 1-second timeLimit so the question expires quickly
+  const { body: quiz } = await require('supertest')(app)
+    .post('/api/quizzes')
+    .send({ title: 'Expiry Test Quiz' });
+  await require('supertest')(app)
+    .post(`/api/quizzes/${quiz.id}/questions`)
+    .send({
+      text: 'Expires fast?',
+      timeLimit: 1,
+      options: [
+        { text: 'Yes', isCorrect: true },
+        { text: 'No', isCorrect: false },
+        { text: 'Maybe', isCorrect: false },
+        { text: 'Never', isCorrect: false },
+      ],
+    });
+  const { body: game } = await require('supertest')(app)
+    .post('/api/games')
+    .send({ quizId: quiz.id });
+  const gamePin = game.gamePin;
+
+  hostSocket = connect('host');
+  playerSocket = connect('player');
+
+  await Promise.all([
+    new Promise((r) => hostSocket.on('connect', r)),
+    new Promise((r) => playerSocket.on('connect', r)),
+  ]);
+
+  hostSocket.emit('host_join', { gamePin });
+  await waitFor(hostSocket, 'host_joined');
+  playerSocket.emit('player_join', { gamePin, playerName: 'ExpiryPlayer' });
+  await waitFor(playerSocket, 'joined');
+
+  hostSocket.emit('host_start_game', { gamePin });
+  await waitFor(playerSocket, 'question');
+
+  // Wait for the question to expire (timeLimit: 1s + buffer)
+  await new Promise((r) => setTimeout(r, 1200));
+
+  // Reconnect after question expired
+  playerSocket.disconnect();
+  const player2 = connect('player2');
+  await new Promise((r) => player2.on('connect', r));
+
+  const rejoinQ = waitFor(player2, 'question');
+  player2.emit('player_join', { gamePin, playerName: 'ExpiryPlayer' });
+  await waitFor(player2, 'joined');
+  const rq = await rejoinQ;
+
+  expect(rq.questionEnded).toBe(true);         // question timer has expired
+  expect(rq.alreadyAnswered).toBe(true);        // treated as already answered when ended
+  expect(rq.timeLimit).toBe(0);                 // no time remaining
+
+  player2.disconnect();
+});

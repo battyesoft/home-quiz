@@ -255,10 +255,10 @@ export default function PlayerGame() {
               style={{
                 background: COLOURS[i],
                 border: 'none', borderRadius: '12px',
-                color: '#fff', fontWeight: 800, fontSize: '1rem',
-                padding: '1rem 0.5rem',
+                color: '#fff', fontWeight: 800, fontSize: '1.2rem',
+                padding: '1.2rem 0.5rem',
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                gap: '0.5rem', cursor: 'pointer', minHeight: '90px',
+                gap: '0.5rem', cursor: 'pointer', minHeight: '110px',
                 transition: 'transform 0.1s',
               }}
               onMouseDown={e => e.currentTarget.style.transform = 'scale(0.97)'}
