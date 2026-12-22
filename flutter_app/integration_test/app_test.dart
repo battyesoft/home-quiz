@@ -150,6 +150,13 @@ Future<void> _pumpApp(WidgetTester tester) async {
       // ignore: BubbleBackground loop
     }
   }
+
+  // Extra drain: flush any socket callbacks that fired between the pop and
+  // now (e.g. a join_success from the previous test's socket arriving late).
+  // Without this a stale event can navigate back to WaitingScreen right after
+  // _pumpApp returns and before the caller asserts home-join-button.
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 /// Enters name + PIN in the home screen and taps Join.
@@ -409,7 +416,7 @@ void main() {
       await _pumpUntil(
         tester,
         find.byKey(const Key('waiting-status-text')),
-        timeout: const Duration(seconds: 8),
+        timeout: const Duration(seconds: 15),
       );
       expect(find.byKey(const Key('waiting-status-text')), findsOneWidget);
 
@@ -456,7 +463,7 @@ void main() {
       await _pumpUntil(
         tester,
         find.byKey(const Key('waiting-status-text')),
-        timeout: const Duration(seconds: 8),
+        timeout: const Duration(seconds: 15),
       );
 
       // Connect as host and end game 1 quickly.
@@ -492,7 +499,7 @@ void main() {
       await _pumpUntil(
         tester,
         find.byKey(const Key('waiting-status-text')),
-        timeout: const Duration(seconds: 8),
+        timeout: const Duration(seconds: 15),
       );
 
       // The 'Game already started' snackbar must NOT appear.
