@@ -857,6 +857,52 @@ export default function HostGame() {
                   </div>
                 )
               })}
+
+              {/* ── Player connection status (leaderboard phase only) ── */}
+              {phase === 'leaderboard' && players.length > 0 && (() => {
+                const onlineCount = players.filter(p => !disconnectedPlayers.has(p)).length
+                return (
+                  <div style={{ marginTop: '1.5rem', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '1rem' }}>
+                    <p style={{
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      color: 'rgba(255,255,255,0.45)',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.08em',
+                      marginBottom: '0.6rem',
+                    }}>
+                      Players online — {onlineCount} / {players.length}
+                    </p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                      {players.map((p, i) => {
+                        const online = !disconnectedPlayers.has(p)
+                        return (
+                          <div key={i} style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            padding: '0.3rem 0.7rem',
+                            borderRadius: '20px',
+                            background: online
+                              ? 'rgba(38,197,12,0.15)'
+                              : 'rgba(255,255,255,0.06)',
+                            border: `1px solid ${online ? 'rgba(38,197,12,0.4)' : 'rgba(255,255,255,0.1)'}`,
+                            fontSize: '0.82rem',
+                            fontWeight: 500,
+                            color: online ? '#7effa0' : 'rgba(255,255,255,0.35)',
+                            transition: 'all 0.3s ease',
+                          }}>
+                            <span style={{ fontSize: '0.55rem', lineHeight: 1 }}>
+                              {online ? '●' : '○'}
+                            </span>
+                            {p}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })()}
             </div>
           )}
         </div>
