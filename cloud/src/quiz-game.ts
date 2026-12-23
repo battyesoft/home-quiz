@@ -1,0 +1,556 @@
+/**
+ * QuizGame Durable Object
+ *
+ * One instance per game PIN. Holds all player WebSockets, live game state
+ * (in SQLite storage), and the question timer (via alarms).
+ *
+ * Single-threaded: no race conditions on answer recording or buzz-first logic.
+ *
+ * Message protocol (JSON over WebSocket):
+ *
+ * Client → server:
+ *   { type: 'join',       playerName, avatar }
+ *   { type: 'host_start', quizId }
+ *   { type: 'answer',     optionIndex }          // -1 = timeout
+ *   { type: 'next' }                             // host advances
+ *
+ * Server → client:
+ *   { type: 'joined',          playerId, gamePin }
+ *   { type: 'player_joined',   players, playerName? }
+ *   { type: 'question',        questionIndex, text, options, timeLimit, totalQuestions,
+ *                              timeRemaining?, alreadyAnswered?, questionEnded? }
+ *   { type: 'answer_result',   correct, points, totalPoints, timedOut }
+ *   { type: 'player_answered', playerName, questionIndex, optionIndex, correct }
+ *   { type: 'player_disconnected', playerName }
+ *   { type: 'player_reconnected',  playerName }
+ *   { type: 'leaderboard',     leaderboard, questionIndex }
+ *   { type: 'game_ended',      leaderboard }
+ *   { type: 'error',           message }
+ */
+
+import { Env } from './index';
+
+interface Player {
+  id: string;
+  name: string;
+  avatar: string;
+  totalPoints: number;
+  socketSessionId: string | null; // null = disconnected
+}
+
+interface Answer {
+  playerId: string;
+  optionIndex: number;
+  points: number;
+  timestamp: number;
+}
+
+interface GameState {
+  pin: string;
+  quizId: string;
+  state: 'waiting' | 'active' | 'ended';
+  currentQuestionIndex: number;
+  questionStartTime: number; // ms epoch
+  showingLeaderboard: boolean;
+  hostSessionId: string | null;
+  questionOrder: number[]; // question indices in play order
+}
+
+export class QuizGame {
+  private state: DurableObjectState;
+  private env: Env;
+
+  // In-memory maps keyed by Hibernation session ID
+  private sockets = new Map<string, WebSocket>();
+  private sessionToPlayerId = new Map<string, string>();
+  private players = new Map<string, Player>(); // playerId → Player
+  private answers = new Map<string, Answer>();  // playerId → Answer (current question)
+
+  // Loaded once at game start, kept in memory for the life of the game
+  private questions: Array<{
+    id: string; text: string; imageUrl: string; videoUrl: string;
+    musicUrl: string; musicStartTime: number; timeLimit: number;
+    options: Array<{ id: string; text: string; isCorrect: boolean }>;
+  }> = [];
+
+  constructor(state: DurableObjectState, env: Env) {
+    this.state = state;
+    this.env = env;
+  }
+
+  // ── Entry point ─────────────────────────────────────────────────────────────
+
+  async fetch(request: Request): Promise<Response> {
+    const upgradeHeader = request.headers.get('Upgrade');
+    if (!upgradeHeader || upgradeHeader !== 'websocket') {
+      return new Response('Expected WebSocket upgrade', { status: 426 });
+    }
+
+    const { 0: client, 1: server } = new WebSocketPair();
+
+    // Hibernation API: the DO can be evicted while sockets are idle.
+    this.state.acceptWebSocket(server);
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // ── WebSocket Hibernation handlers ──────────────────────────────────────────
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (typeof message !== 'string') return;
+    let msg: Record<string, unknown>;
+    try { msg = JSON.parse(message); } catch { return; }
+
+    const sessionId = this.state.getTags(ws)[0] ?? this.getOrTagSocket(ws);
+    this.sockets.set(sessionId, ws);
+
+    const type = msg.type as string;
+
+    switch (type) {
+      case 'join':
+        await this.handleJoin(ws, sessionId, msg);
+        break;
+      case 'host_start':
+        await this.handleHostStart(ws, sessionId, msg);
+        break;
+      case 'answer':
+        await this.handleAnswer(ws, sessionId, msg);
+        break;
+      case 'next':
+        await this.handleNext(ws, sessionId);
+        break;
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    const sessionId = this.getOrTagSocket(ws);
+    this.sockets.delete(sessionId);
+
+    const playerId = this.sessionToPlayerId.get(sessionId);
+    if (!playerId) return;
+
+    const player = this.players.get(playerId);
+    if (!player) return;
+
+    player.socketSessionId = null;
+    await this.persistPlayers();
+
+    const gameState = await this.loadGameState();
+    if (gameState?.state === 'active' && gameState.hostSessionId !== sessionId) {
+      this.broadcastToHost(gameState, { type: 'player_disconnected', playerName: player.name });
+    }
+  }
+
+  async webSocketError(ws: WebSocket, error: unknown): Promise<void> {
+    console.error('WebSocket error:', error);
+    await this.webSocketClose(ws, 1011, 'error');
+  }
+
+  // ── Alarm (question timer) ───────────────────────────────────────────────────
+
+  async alarm(): Promise<void> {
+    const gameState = await this.loadGameState();
+    if (!gameState || gameState.state !== 'active' || gameState.showingLeaderboard) return;
+
+    // Time's up — end the current question
+    await this.endQuestion(gameState);
+  }
+
+  // ── Handlers ────────────────────────────────────────────────────────────────
+
+  private async handleJoin(
+    ws: WebSocket, sessionId: string, msg: Record<string, unknown>
+  ): Promise<void> {
+    const playerName = (msg.playerName as string)?.trim();
+    const avatar     = (msg.avatar as string) ?? '🦁';
+    const gameState  = await this.loadGameState();
+
+    if (!gameState) {
+      this.send(ws, { type: 'error', message: 'Game not found' });
+      return;
+    }
+    if (gameState.state === 'ended') {
+      this.send(ws, { type: 'error', message: 'Game already started' });
+      return;
+    }
+    if (!playerName) {
+      this.send(ws, { type: 'error', message: 'Player name required' });
+      return;
+    }
+
+    // Find existing player by name (reconnect path)
+    let player = [...this.players.values()].find(p => p.name === playerName);
+
+    if (player) {
+      // Reconnect
+      player.socketSessionId = sessionId;
+      this.sessionToPlayerId.set(sessionId, player.id);
+      await this.persistPlayers();
+
+      this.send(ws, { type: 'joined', playerId: player.id, gamePin: gameState.pin });
+      this.broadcastPlayerList(gameState, playerName);
+
+      // Send current game state to reconnecting player
+      if (gameState.state === 'active') {
+        await this.sendCurrentStateToPlayer(ws, gameState, player);
+      }
+
+      // Notify host of reconnect
+      if (gameState.hostSessionId) {
+        this.broadcastToHost(gameState, { type: 'player_reconnected', playerName });
+      }
+      return;
+    }
+
+    if (gameState.state !== 'waiting') {
+      this.send(ws, { type: 'error', message: 'Game already started' });
+      return;
+    }
+
+    // New player
+    player = {
+      id: crypto.randomUUID(),
+      name: playerName,
+      avatar,
+      totalPoints: 0,
+      socketSessionId: sessionId,
+    };
+    this.players.set(player.id, player);
+    this.sessionToPlayerId.set(sessionId, player.id);
+    await this.persistPlayers();
+
+    this.send(ws, { type: 'joined', playerId: player.id, gamePin: gameState.pin });
+    this.broadcastPlayerList(gameState);
+  }
+
+  private async handleHostStart(
+    ws: WebSocket, sessionId: string, msg: Record<string, unknown>
+  ): Promise<void> {
+    const quizId = msg.quizId as string;
+    if (!quizId) {
+      this.send(ws, { type: 'error', message: 'quizId required' });
+      return;
+    }
+
+    let gameState = await this.loadGameState();
+    if (!gameState) {
+      // First connection — create the game state (the DO is named by PIN)
+      const pin = this.state.id.name ?? 'UNKNOWN';
+      gameState = {
+        pin,
+        quizId,
+        state: 'waiting',
+        currentQuestionIndex: 0,
+        questionStartTime: 0,
+        showingLeaderboard: false,
+        hostSessionId: sessionId,
+        questionOrder: [],
+      };
+    }
+
+    if (gameState.state !== 'waiting') {
+      this.send(ws, { type: 'error', message: 'Game already started' });
+      return;
+    }
+
+    gameState.hostSessionId = sessionId;
+    gameState.state = 'active';
+    gameState.currentQuestionIndex = 0;
+
+    // Load quiz questions from D1
+    await this.loadQuestions(quizId);
+    gameState.questionOrder = this.questions.map((_, i) => i);
+
+    await this.saveGameState(gameState);
+    await this.emitQuestion(gameState);
+  }
+
+  private async handleAnswer(
+    ws: WebSocket, sessionId: string, msg: Record<string, unknown>
+  ): Promise<void> {
+    const optionIndex = msg.optionIndex as number;
+    const gameState   = await this.loadGameState();
+
+    if (!gameState || gameState.state !== 'active' || gameState.showingLeaderboard) return;
+
+    const playerId = this.sessionToPlayerId.get(sessionId);
+    if (!playerId) return;
+    if (this.answers.has(playerId)) return; // already answered
+
+    const player = this.players.get(playerId);
+    if (!player) return;
+
+    const question = this.questions[gameState.currentQuestionIndex];
+    if (!question) return;
+
+    const now = Date.now();
+    const elapsed = now - gameState.questionStartTime;
+    const timeLimit = question.timeLimit * 1000;
+    const timedOut = optionIndex === -1;
+
+    const isCorrect = !timedOut &&
+      question.options[optionIndex]?.isCorrect === true;
+
+    const points = isCorrect
+      ? Math.max(0, Math.floor(1000 * Math.max(0, 1 - elapsed / timeLimit)))
+      : 0;
+
+    const answer: Answer = { playerId, optionIndex, points, timestamp: now };
+    this.answers.set(playerId, answer);
+
+    player.totalPoints += points;
+
+    // Notify the answering player
+    this.send(ws, {
+      type: 'answer_result',
+      correct: isCorrect,
+      timedOut,
+      points,
+      totalPoints: player.totalPoints,
+    });
+
+    // Notify the host
+    this.broadcastToHost(gameState, {
+      type: 'player_answered',
+      playerName: player.name,
+      questionIndex: gameState.currentQuestionIndex,
+      optionIndex,
+      correct: isCorrect,
+    });
+
+    // Auto-advance if all connected players have answered
+    const connectedPlayers = [...this.players.values()]
+      .filter(p => p.socketSessionId !== null);
+    const allAnswered = connectedPlayers.every(p => this.answers.has(p.id));
+    if (allAnswered && connectedPlayers.length > 0) {
+      await this.state.storage.deleteAlarm();
+      await this.endQuestion(gameState);
+    }
+  }
+
+  private async handleNext(ws: WebSocket, sessionId: string): Promise<void> {
+    const gameState = await this.loadGameState();
+    if (!gameState || gameState.hostSessionId !== sessionId) return;
+
+    if (gameState.showingLeaderboard) {
+      // Advance to next question or end game
+      const nextIndex = gameState.currentQuestionIndex + 1;
+      if (nextIndex >= this.questions.length) {
+        await this.endGame(gameState);
+      } else {
+        gameState.currentQuestionIndex = nextIndex;
+        gameState.showingLeaderboard = false;
+        await this.saveGameState(gameState);
+        await this.emitQuestion(gameState);
+      }
+    } else {
+      // Host skips to end of question early
+      await this.state.storage.deleteAlarm();
+      await this.endQuestion(gameState);
+    }
+  }
+
+  // ── Game flow helpers ────────────────────────────────────────────────────────
+
+  private async emitQuestion(gameState: GameState): Promise<void> {
+    const q = this.questions[gameState.currentQuestionIndex];
+    if (!q) return;
+
+    this.answers.clear();
+    gameState.questionStartTime = Date.now();
+    await this.saveGameState(gameState);
+
+    // Set alarm to fire at time limit
+    await this.state.storage.setAlarm(Date.now() + q.timeLimit * 1000);
+
+    const payload = {
+      type: 'question',
+      questionIndex: gameState.currentQuestionIndex,
+      totalQuestions: this.questions.length,
+      text: q.text,
+      imageUrl: q.imageUrl,
+      videoUrl: q.videoUrl,
+      musicUrl: q.musicUrl,
+      musicStartTime: q.musicStartTime,
+      options: q.options.map(o => o.text),
+      correctIndex: q.options.findIndex(o => o.isCorrect),
+      timeLimit: q.timeLimit,
+    };
+
+    this.broadcast(payload);
+  }
+
+  private async endQuestion(gameState: GameState): Promise<void> {
+    gameState.showingLeaderboard = true;
+    await this.saveGameState(gameState);
+
+    const leaderboard = this.buildLeaderboard();
+    this.broadcast({
+      type: 'leaderboard',
+      leaderboard,
+      questionIndex: gameState.currentQuestionIndex,
+    });
+  }
+
+  private async endGame(gameState: GameState): Promise<void> {
+    gameState.state = 'ended';
+    await this.saveGameState(gameState);
+
+    const leaderboard = this.buildLeaderboard();
+    this.broadcast({ type: 'game_ended', leaderboard });
+
+    // Write results to D1 for history (best-effort)
+    await this.writeResultsToD1(gameState, leaderboard);
+  }
+
+  private async sendCurrentStateToPlayer(
+    ws: WebSocket, gameState: GameState, player: Player
+  ): Promise<void> {
+    if (gameState.showingLeaderboard) {
+      this.send(ws, {
+        type: 'leaderboard',
+        leaderboard: this.buildLeaderboard(),
+        questionIndex: gameState.currentQuestionIndex,
+      });
+      return;
+    }
+
+    const q = this.questions[gameState.currentQuestionIndex];
+    if (!q) return;
+
+    const elapsed = Date.now() - gameState.questionStartTime;
+    const timeRemaining = Math.max(0, Math.floor(q.timeLimit - elapsed / 1000));
+    const alreadyAnswered = this.answers.has(player.id);
+    const questionEnded = timeRemaining <= 0;
+
+    this.send(ws, {
+      type: 'question',
+      questionIndex: gameState.currentQuestionIndex,
+      totalQuestions: this.questions.length,
+      text: q.text,
+      imageUrl: q.imageUrl,
+      options: q.options.map(o => o.text),
+      correctIndex: q.options.findIndex(o => o.isCorrect),
+      timeLimit: timeRemaining,
+      alreadyAnswered: alreadyAnswered || questionEnded,
+      questionEnded,
+    });
+  }
+
+  // ── Broadcast helpers ────────────────────────────────────────────────────────
+
+  private broadcast(data: unknown): void {
+    const msg = JSON.stringify(data);
+    for (const ws of this.state.getWebSockets()) {
+      try { ws.send(msg); } catch { /* ignore closed */ }
+    }
+  }
+
+  private broadcastToHost(gameState: GameState, data: unknown): void {
+    if (!gameState.hostSessionId) return;
+    const ws = this.sockets.get(gameState.hostSessionId);
+    if (ws) {
+      try { ws.send(JSON.stringify(data)); } catch { /* ignore */ }
+    }
+  }
+
+  private send(ws: WebSocket, data: unknown): void {
+    try { ws.send(JSON.stringify(data)); } catch { /* ignore */ }
+  }
+
+  private broadcastPlayerList(gameState: GameState, joinedName?: string): void {
+    const players = [...this.players.values()]
+      .filter(p => p.socketSessionId !== null)
+      .map(p => ({ id: p.id, name: p.name, avatar: p.avatar }));
+    this.broadcast({ type: 'player_joined', players, playerName: joinedName });
+  }
+
+  private buildLeaderboard(): Array<{ name: string; avatar: string; points: number; rank: number }> {
+    return [...this.players.values()]
+      .sort((a, b) => b.totalPoints - a.totalPoints)
+      .map((p, i) => ({ name: p.name, avatar: p.avatar, points: p.totalPoints, rank: i + 1 }));
+  }
+
+  // ── Persistence helpers ──────────────────────────────────────────────────────
+
+  private async loadGameState(): Promise<GameState | null> {
+    return (await this.state.storage.get<GameState>('gameState')) ?? null;
+  }
+
+  private async saveGameState(gs: GameState): Promise<void> {
+    await this.state.storage.put('gameState', gs);
+  }
+
+  private async persistPlayers(): Promise<void> {
+    await this.state.storage.put('players', Object.fromEntries(this.players));
+  }
+
+  private async loadQuestions(quizId: string): Promise<void> {
+    if (this.questions.length > 0) return; // already loaded
+
+    const rows = await this.env.DB.prepare(
+      `SELECT q.id, q.text, q.image_url, q.video_url, q.music_url,
+              q.music_start_time, q.time_limit,
+              o.id AS opt_id, o.text AS opt_text, o.is_correct
+         FROM questions q
+         JOIN options o ON o.question_id = q.id
+        WHERE q.quiz_id = ?
+        ORDER BY q.order_index ASC, q.id ASC, o.id ASC`
+    ).bind(quizId).all<{
+      id: string; text: string; image_url: string; video_url: string;
+      music_url: string; music_start_time: number; time_limit: number;
+      opt_id: string; opt_text: string; is_correct: number;
+    }>();
+
+    const questionMap = new Map<string, typeof this.questions[0]>();
+    for (const row of rows.results) {
+      if (!questionMap.has(row.id)) {
+        questionMap.set(row.id, {
+          id: row.id, text: row.text,
+          imageUrl: row.image_url, videoUrl: row.video_url,
+          musicUrl: row.music_url, musicStartTime: row.music_start_time,
+          timeLimit: row.time_limit, options: [],
+        });
+      }
+      questionMap.get(row.id)!.options.push({
+        id: row.opt_id, text: row.opt_text, isCorrect: row.is_correct === 1,
+      });
+    }
+    this.questions = [...questionMap.values()];
+  }
+
+  private async writeResultsToD1(
+    gameState: GameState,
+    leaderboard: Array<{ name: string; points: number; rank: number; avatar: string }>
+  ): Promise<void> {
+    try {
+      const gameResultId = crypto.randomUUID();
+      await this.env.DB.prepare(
+        `INSERT INTO game_results (id, quiz_id, pin, started_at, ended_at, player_count)
+         VALUES (?, ?, ?, datetime('now'), datetime('now'), ?)`
+      ).bind(gameResultId, gameState.quizId, gameState.pin, leaderboard.length).run();
+
+      const batch = leaderboard.map(p =>
+        this.env.DB.prepare(
+          `INSERT INTO player_results (id, game_result_id, player_name, avatar, total_points, rank)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).bind(crypto.randomUUID(), gameResultId, p.name, p.avatar, p.points, p.rank)
+      );
+      await this.env.DB.batch(batch);
+    } catch (err) {
+      console.error('Failed to write game results to D1:', err);
+      // Non-fatal — the game ran fine
+    }
+  }
+
+  // ── Utility ──────────────────────────────────────────────────────────────────
+
+  private getOrTagSocket(ws: WebSocket): string {
+    const tags = this.state.getTags(ws);
+    if (tags.length > 0) return tags[0];
+    const id = crypto.randomUUID();
+    // Tags can only be set at acceptWebSocket time; fall back to a runtime map
+    this.sockets.set(id, ws);
+    return id;
+  }
+}
