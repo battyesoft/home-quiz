@@ -185,7 +185,131 @@ Broadcasts:     buzz_won { playerName } to host, buzz_locked to everyone else
 
 ---
 
-## Infrastructure as Code
+## Local Development
+
+The entire cloud stack runs on your laptop with no Cloudflare account needed.
+
+```bash
+cd cloud          # the new Cloudflare app directory
+npx wrangler dev --local
+```
+
+`wrangler dev --local` uses **Miniflare** to emulate Workers, Durable Objects,
+D1 and R2 locally:
+
+| Resource | Local behaviour |
+|---|---|
+| Workers | V8 isolate, same runtime as production |
+| Durable Objects | Full emulation including storage and alarms |
+| D1 | Local SQLite file (identical SQL to production) |
+| R2 | Local disk directory |
+| Port | `8787` by default |
+
+**Persistent storage between sessions:** add `--persist-to .wrangler/state` so the
+D1 database and DO storage survive restarts during development.
+
+**Phone connection over WiFi:** `wrangler dev --local` binds to `0.0.0.0`, so
+phones on the same network reach it at `http://192.168.0.x:8787`. Update
+`config.dart` to use port `8787` when developing the cloud version.
+
+**No internet required:** development and testing work entirely offline. Only
+deploying to `*.workers.dev` needs a Cloudflare account.
+
+**Side-by-side with the existing Docker setup:**
+
+```
+home-quiz/
+  backend/      ← existing Node.js + Docker version (unchanged)
+  web/          ← existing React app (unchanged)
+  flutter_app/  ← shared; config.dart switches between local ports
+  cloud/        ← new Cloudflare Workers app (wrangler dev --local)
+  docs/
+```
+
+Run either with `./start.sh` (Docker, port 3000) or
+`cd cloud && npx wrangler dev --local` (Workers, port 8787). The local Docker
+version remains the home quiz night setup; the cloud version is built and tested
+in parallel.
+
+---
+
+## CI / GitHub Actions
+
+The existing three workflows (backend, web, Flutter) need updating for the cloud
+version. The shape stays the same; the internals change.
+
+### Backend tests
+
+The Node.js Jest suite is replaced by **Vitest + `@cloudflare/vitest-pool-workers`**,
+which runs tests inside the actual Workers runtime rather than Node.js.
+
+Durable Objects are tested with `runInDurableObject()`. No running server or
+network needed.
+
+```yaml
+- name: Install
+  run: cd cloud && npm ci
+
+- name: Test Workers
+  run: cd cloud && npx vitest run
+```
+
+### Web (Playwright) tests
+
+Replace `docker compose up` with `wrangler dev --local`. Everything else in the
+Playwright suite stays the same in structure; the WebSocket URL changes from the
+Socket.io handshake path to a plain `ws://` path, which the tests will reference
+via an environment variable.
+
+```yaml
+- name: Start Cloudflare local dev server
+  run: cd cloud && npx wrangler dev --local &
+
+- name: Wait for server
+  run: for i in $(seq 1 15); do curl -sf http://localhost:8787/health && break; sleep 1; done
+
+- name: Run Playwright
+  run: cd web && npx playwright test
+  env:
+    SERVER_URL: http://localhost:8787
+```
+
+No Docker required. `wrangler dev --local` starts in ~2 seconds.
+
+### Flutter integration tests (Android emulator)
+
+The emulator connects to the host machine via `10.0.2.2`. Change the port and
+ensure the Flutter app uses `web_socket_channel` (native WebSocket) instead of
+`socket_io_client`.
+
+```yaml
+- name: Start Cloudflare local dev server
+  run: cd cloud && npx wrangler dev --local --host 0.0.0.0 &
+
+- name: Run integration tests
+  uses: reactivecircus/android-emulator-runner@v2
+  with:
+    script: cd flutter_app && flutter test integration_test/app_test.dart
+              --dart-define=SERVER_URL=http://10.0.2.2:8787
+```
+
+No backend Docker image to build; startup time drops significantly.
+
+### Play Store deploy
+
+Unchanged — the Flutter build and Play Store upload are independent of the backend
+architecture.
+
+### CI workflow summary
+
+| Workflow | Current | Cloud version |
+|---|---|---|
+| Backend | Jest + Docker smoke test | Vitest + Workers pool (no server needed) |
+| Web | Docker Compose → Playwright | `wrangler dev --local` → Playwright |
+| Flutter | Docker Compose → emulator tests | `wrangler dev --local` → emulator tests |
+| Deploy Android | Flutter CI green → Play Store | Same trigger, unchanged |
+
+---
 
 | Layer | Tool | Covers |
 |---|---|---|
