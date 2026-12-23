@@ -49,6 +49,54 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _loadSavedName();
     _loadVersion();
+    _loadSavedServerUrl();
+  }
+
+  Future<void> _loadSavedServerUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('server_url') ?? '';
+    if (saved.isNotEmpty && mounted) {
+      setState(() => _scannedServerUrl = saved);
+    }
+  }
+
+  Future<void> _showServerUrlDialog() async {
+    final controller = TextEditingController(text: _scannedServerUrl ?? '');
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Server URL'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            hintText: 'e.g. http://192.168.0.240:3000',
+            labelText: 'Server URL',
+          ),
+          keyboardType: TextInputType.url,
+          autocorrect: false,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, ''),
+            child: const Text('Clear (use default)'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result != null && mounted) {
+      final prefs = await SharedPreferences.getInstance();
+      if (result.isEmpty) {
+        await prefs.remove('server_url');
+        setState(() => _scannedServerUrl = null);
+      } else {
+        await prefs.setString('server_url', result);
+        setState(() => _scannedServerUrl = result);
+      }
+    }
   }
 
   Future<void> _loadVersion() async {
@@ -131,14 +179,17 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Logo
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: const BoxDecoration(
-                      color: KahootColors.primaryBlue,
-                      shape: BoxShape.circle,
+                  // Logo — long-press to set a custom server URL
+                  GestureDetector(
+                    onLongPress: _showServerUrlDialog,
+                    child: Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: const BoxDecoration(
+                        color: KahootColors.primaryBlue,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.quiz, size: 52, color: Colors.white),
                     ),
-                    child: const Icon(Icons.quiz, size: 52, color: Colors.white),
                   ),
                   const SizedBox(height: 16),
                   const Text(
@@ -243,13 +294,21 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  // Version label
+                  // Version label + custom server indicator
                   if (_version.isNotEmpty)
-                    Text(
-                      _version,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: KahootColors.textDark.withValues(alpha: 0.35),
+                    GestureDetector(
+                      onTap: _scannedServerUrl != null ? _showServerUrlDialog : null,
+                      child: Text(
+                        _scannedServerUrl != null
+                            ? '$_version  •  $_scannedServerUrl'
+                            : _version,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: _scannedServerUrl != null
+                              ? KahootColors.primaryBlue.withValues(alpha: 0.8)
+                              : KahootColors.textDark.withValues(alpha: 0.35),
+                        ),
                       ),
                     ),
                 ],
@@ -419,6 +478,13 @@ class _QRScannerScreen extends StatefulWidget {
 
 class _QRScannerScreenState extends State<_QRScannerScreen> {
   bool _scanned = false;
+  final MobileScannerController _controller = MobileScannerController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -427,8 +493,16 @@ class _QRScannerScreenState extends State<_QRScannerScreen> {
         title: const Text('Scan QR Code'),
         backgroundColor: KahootColors.primaryBlue,
         foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.flip_camera_ios),
+            tooltip: 'Flip camera',
+            onPressed: () => _controller.switchCamera(),
+          ),
+        ],
       ),
       body: MobileScanner(
+        controller: _controller,
         onDetect: (capture) {
           if (_scanned) return;
           final barcodes = capture.barcodes;
