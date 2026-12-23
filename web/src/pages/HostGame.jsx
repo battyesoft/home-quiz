@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
-import { socket } from '../socket'
+import { socket as _socketIo } from '../socket'
+import { useCloudSocket } from '../hooks/useCloudSocket'
+
+const USE_CLOUD    = import.meta.env.VITE_USE_CLOUD === 'true'
+const CLOUD_SERVER = import.meta.env.VITE_CLOUD_SERVER_URL ?? 'http://localhost:8787'
 
 const BG_COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
 
@@ -93,6 +97,10 @@ export default function HostGame() {
   const [lanIp, setLanIp]                   = useState(null)
   const [showPinOverlay, setShowPinOverlay] = useState(false)
   const timerRef = useRef(null)
+
+  // Cloud socket (no-op when USE_CLOUD is false or gamePin is null)
+  const cloudSocket = useCloudSocket(USE_CLOUD ? gamePin : null, { serverUrl: CLOUD_SERVER })
+  const socket      = USE_CLOUD ? cloudSocket : _socketIo
 
   // Fetch LAN IP from backend so the QR code works from any host opening
   useEffect(() => {
@@ -266,7 +274,7 @@ export default function HostGame() {
       })).sort((a, b) => b.score - a.score)
       fakePlayers.current = fake
     }
-    socket.emit('host_start_game', { gamePin, shuffle: shuffleOn })
+    socket.emit('host_start_game', { gamePin, quizId, shuffle: shuffleOn })
   }
   const nextQuestion = () => socket.emit('host_next_question', { gamePin })
   const returnToLobby = () => {

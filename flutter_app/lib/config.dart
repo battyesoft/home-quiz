@@ -12,3 +12,15 @@ String get kServerUrl {
   // WiFi default: connects through nginx (port 3000) on the host laptop.
   return 'http://192.168.0.83:3000';
 }
+
+/// Whether to use the Cloudflare Durable Objects backend instead of the
+/// local socket.io backend.  Set at build time with --dart-define=USE_CLOUD=true.
+const bool kUseCloud = bool.fromEnvironment('USE_CLOUD', defaultValue: false);
+
+/// Base URL for the cloud (Cloudflare DO) backend.
+/// Override at build time with --dart-define=CLOUD_SERVER_URL=https://...
+const String _cloudServerUrl = String.fromEnvironment(
+  'CLOUD_SERVER_URL',
+  defaultValue: 'http://localhost:8787',
+);
+const String kCloudServerUrl = _cloudServerUrl;

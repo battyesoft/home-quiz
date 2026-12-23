@@ -57,7 +57,11 @@ function PlayerProgressiveImage({ src, timeLimit, answered }) {
   )
 }
 import { useNavigate } from 'react-router-dom'
-import { socket } from '../socket'
+import { socket as _socketIo } from '../socket'
+import { useCloudSocket } from '../hooks/useCloudSocket'
+
+const USE_CLOUD    = import.meta.env.VITE_USE_CLOUD === 'true'
+const CLOUD_SERVER = import.meta.env.VITE_CLOUD_SERVER_URL ?? 'http://localhost:8787'
 
 const COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
 const ICONS   = ['▲', '◆', '●', '■']
@@ -83,9 +87,13 @@ export default function PlayerGame() {
   const [timeLeft, setTimeLeft] = useState(0)
   const timerRef = useRef(null)
 
-  const gamePin = sessionStorage.getItem('hq_pin')
+  const gamePin    = sessionStorage.getItem('hq_pin')
   const playerName = sessionStorage.getItem('hq_name')
-  const myAvatar = sessionStorage.getItem('hq_avatar') || '\uD83E\uDD81'
+  const myAvatar   = sessionStorage.getItem('hq_avatar') || '\uD83E\uDD81'
+
+  // Cloud socket (no-op when USE_CLOUD is false)
+  const cloudSocket = useCloudSocket(USE_CLOUD ? gamePin : null, { serverUrl: CLOUD_SERVER })
+  const socket      = USE_CLOUD ? cloudSocket : _socketIo
 
   // If arrived here directly (e.g. page refresh), re-emit join
   useEffect(() => {

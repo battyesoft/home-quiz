@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { socket } from '../socket'
+import { socket as _socketIo } from '../socket'
+import { useCloudSocket } from '../hooks/useCloudSocket'
+
+const USE_CLOUD    = import.meta.env.VITE_USE_CLOUD === 'true'
+const CLOUD_SERVER = import.meta.env.VITE_CLOUD_SERVER_URL ?? 'http://localhost:8787'
 
 const AVATARS = [
   '\uD83E\uDD81', // lion
@@ -34,6 +38,10 @@ export default function JoinPage() {
   const [selectedAvatar, setSelectedAvatar] = useState(AVATARS[0])
   const [joining, setJoining] = useState(false)
   const [error, setError] = useState(null)
+
+  // Cloud socket connects imperatively when emit('player_join', …) is called
+  const cloudSocket = useCloudSocket(null, { serverUrl: CLOUD_SERVER })
+  const socket      = USE_CLOUD ? cloudSocket : _socketIo
 
   const join = () => {
     const trimPin = pin.trim()
