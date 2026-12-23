@@ -79,7 +79,8 @@ test('host sees leaderboard between questions when clicked', async ({ browser, r
   await expect(playerPage.getByText('Answer submitted!')).toBeVisible({ timeout: 5000 })
   await hostPage.getByRole('button', { name: /Next/i }).click()
   await expect(hostPage.getByRole('heading', { name: /Scores/i })).toBeVisible({ timeout: 8000 })
-  await expect(hostPage.getByText('HostViewPlayer')).toBeVisible({ timeout: 5000 })
+  // Player name appears in leaderboard rankings — use first() since it also appears in the connection status panel
+  await expect(hostPage.getByText('HostViewPlayer').first()).toBeVisible({ timeout: 5000 })
   await hostCtx.close()
   await playerCtx.close()
 })
