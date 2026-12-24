@@ -90,7 +90,9 @@ export default function HostGame() {
   const [completedQuestions, setCompletedQuestions] = useState(new Set())
   const [totalQuestions, setTotalQuestions] = useState(0)
   const [error, setError]                   = useState(null)
-  const [lanIp, setLanIp]                   = useState(null)
+  // Use the current page's origin for QR codes so it works on both cloud
+  // (https://home-quiz.battyesoft.workers.dev) and any future custom domain.
+  const baseUrl = window.location.origin
   const [showPinOverlay, setShowPinOverlay] = useState(false)
   const timerRef = useRef(null)
 
@@ -99,10 +101,6 @@ export default function HostGame() {
 
   // Fetch LAN IP from backend so the QR code works from any host opening
   useEffect(() => {
-    fetch('/api/server-info')
-      .then(r => r.json())
-      .then(data => setLanIp(data.lanIp))
-      .catch(() => setLanIp(window.location.hostname))
   }, [])
 
   // Reveal answer early if all real players have answered
@@ -308,14 +306,14 @@ export default function HostGame() {
         Game PIN: <span style={{ fontSize: '3rem', letterSpacing: '0.15em', color: '#864cbf' }}>{gamePin}</span>
       </p>
       <QRCodeSVG
-        value={`http://${lanIp || window.location.hostname}:3000/play?pin=${gamePin}`}
+        value={`${baseUrl}/play?pin=${gamePin}`}
         size={220}
         bgColor="#2d2d4e"
         fgColor="#fff"
         style={{ borderRadius: '12px', padding: '12px', background: '#2d2d4e' }}
       />
       <p style={{ color: '#aaa', fontSize: '0.8rem', margin: 0 }}>
-        http://{lanIp || window.location.hostname}:3000/play?pin={gamePin}
+        {baseUrl}/play?pin={gamePin}
       </p>
     </div>
   ) : null
@@ -334,14 +332,14 @@ export default function HostGame() {
 
       <div style={{ marginBottom: '1.5rem' }}>
         <QRCodeSVG
-          value={`http://${lanIp || window.location.hostname}:3000/play?pin=${gamePin}`}
+          value={`${baseUrl}/play?pin=${gamePin}`}
           size={180}
           bgColor="#2d2d4e"
           fgColor="#fff"
           style={{ borderRadius: '12px', padding: '12px', background: '#2d2d4e' }}
         />
         <p style={{ marginTop: '0.5rem', fontSize: '0.85rem', color: '#aaa' }}>
-          Scan to join: http://{lanIp || window.location.hostname}:3000/play?pin={gamePin}
+          Scan to join: {baseUrl}/play?pin={gamePin}
         </p>
       </div>
 
