@@ -47,7 +47,16 @@ export async function handleQuizById(
         `SELECT id, text, is_correct FROM options WHERE question_id = ? ORDER BY id ASC`
       ).bind(q.id).all();
       result.push({
-        ...q,
+        id: q.id,
+        quizId: q.quiz_id,
+        text: q.text,
+        imageUrl: q.image_url ?? '',
+        videoUrl: q.video_url ?? '',
+        musicUrl: q.music_url ?? '',
+        musicStartTime: q.music_start_time ?? 0,
+        progressiveReveal: Boolean(q.progressive_reveal),
+        timeLimit: q.time_limit ?? 20,
+        orderIndex: q.order_index ?? 0,
         options: (opts.results as Array<{ id: string; text: string; is_correct: number }>)
           .map(o => ({ id: o.id, text: o.text, isCorrect: o.is_correct === 1 })),
       });
