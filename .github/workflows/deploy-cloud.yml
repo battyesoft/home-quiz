@@ -31,7 +31,7 @@ jobs:
           cache-dependency-path: cloud/package-lock.json
 
       - name: Install dependencies
-        run: cd cloud && npm ci --ignore-scripts
+        run: cd cloud && npm install --ignore-scripts
 
       # ── D1 database bootstrap ──────────────────────────────────────────────
       # Creates the database if it doesn't exist, then injects the real UUID
