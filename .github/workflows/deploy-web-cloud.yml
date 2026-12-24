@@ -1,0 +1,48 @@
+name: Deploy Web App to Cloudflare Pages
+
+# Triggered when the web app changes land on main, or manually.
+# Builds the React app pointing at the cloud Worker backend and
+# deploys to Cloudflare Pages.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/deploy-web-cloud.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Build + deploy to Cloudflare Pages
+    runs-on: ubuntu-latest
+    environment: prod
+
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # ── Build ─────────────────────────────────────────────────────────────
+      - name: Install web dependencies
+        run: cd web && npm ci
+
+      - name: Build web app (cloud mode)
+        run: cd web && npm run build
+        env:
+          VITE_USE_CLOUD: 'true'
+          VITE_CLOUD_SERVER_URL: 'https://home-quiz.battyesoft.workers.dev'
+
+      # ── Deploy to Cloudflare Pages ─────────────────────────────────────────
+      # Creates the Pages project automatically on first run.
+      - name: Deploy to Cloudflare Pages
+        run: |
+          npx --yes wrangler@4 pages deploy web/dist \
+            --project-name home-quiz-web \
+            --branch main \
+            --commit-dirty true
