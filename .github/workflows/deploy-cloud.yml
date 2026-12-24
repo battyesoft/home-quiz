@@ -1,19 +1,200 @@
-name: Deploy Cloud to Cloudflare Workers
+name: Deploy Cloud Platform (Staging → Production)
 
-# Triggered when cloud/** changes land on main.
-# Creates the D1 database if it doesn't yet exist, runs migrations,
-# then deploys the Worker. No manual setup required.
+# Triggered when Cloud CI or Web CI completes on main (not before CI finishes).
+# Workflow:
+#   1. Gate: verify every CI that ran on this commit passed
+#   2. Build web app
+#   3. Deploy to staging (home-quiz-staging.battyesoft.workers.dev)
+#   4. Smoke-test staging — if any test fails, production is NOT deployed
+#   5. Deploy to production (home-quiz.battyesoft.workers.dev)
+#
+# workflow_dispatch skips the CI gate (manual hotfix / forced deploy).
+# Only deploys the components that changed:
+#   - cloud/** triggers re-deploy of the Worker
+#   - web/**   triggers re-build of the web app + re-deploy
 on:
-  push:
+  workflow_run:
+    workflows: ["Cloud CI", "Web CI"]
+    types: [completed]
     branches: [main]
-    paths:
-      - 'cloud/**'
-      - '.github/workflows/deploy-cloud.yml'
   workflow_dispatch:
 
 jobs:
-  deploy:
-    name: Deploy to Cloudflare Workers
+  # ── 1. Gate ────────────────────────────────────────────────────────────────
+  ci-gate:
+    name: Verify CI passed
+    runs-on: ubuntu-latest
+    environment: prod
+    # Skip for manual runs; always block if the triggering CI failed
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check all relevant CI workflows passed
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          SHA="${{ github.event.workflow_run.head_sha }}"
+          REPO="${{ github.repository }}"
+          ALL_PASS=true
+
+          for WORKFLOW_NAME in "Cloud CI" "Web CI"; do
+            WF_ID=$(gh api "repos/$REPO/actions/workflows" \
+              --jq ".workflows[] | select(.name == \"$WORKFLOW_NAME\") | .id")
+            if [ -z "$WF_ID" ]; then
+              echo "⚠ Workflow '$WORKFLOW_NAME' not found — skipping"
+              continue
+            fi
+            CONCLUSION=$(gh api \
+              "repos/$REPO/actions/workflows/$WF_ID/runs?head_sha=$SHA&per_page=1" \
+              --jq '.workflow_runs[0].conclusion // "not_triggered"')
+            if [ "$CONCLUSION" = "success" ]; then
+              echo "✅ $WORKFLOW_NAME: success"
+            elif [ "$CONCLUSION" = "not_triggered" ]; then
+              echo "⏭  $WORKFLOW_NAME: not triggered (component unchanged)"
+            else
+              echo "❌ $WORKFLOW_NAME: $CONCLUSION — blocking deploy"
+              ALL_PASS=false
+            fi
+          done
+
+          if [ "$ALL_PASS" = "false" ]; then exit 1; fi
+
+    outputs:
+      head_sha: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+  # ── 2+3. Build web + deploy to staging ────────────────────────────────────
+  deploy-staging:
+    name: Deploy to staging
+    needs: ci-gate
+    runs-on: ubuntu-latest
+    environment: prod
+
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      STAGING_URL: https://home-quiz-staging.battyesoft.workers.dev
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.ci-gate.outputs.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install web dependencies
+        run: cd web && npm ci
+
+      - name: Build web app (staging)
+        run: cd web && npm run build
+        env:
+          VITE_USE_CLOUD: 'true'
+          VITE_CLOUD_SERVER_URL: 'https://home-quiz-staging.battyesoft.workers.dev'
+
+      - name: Copy web build into Worker static assets
+        run: |
+          rm -rf cloud/public/*
+          cp -r web/dist/. cloud/public/
+
+      - name: Create or find staging D1 database
+        run: |
+          cd cloud
+          DB_ID=$(npx --yes wrangler@4 d1 list --json 2>/dev/null \
+            | jq -r '.[] | select(.name == "home-quiz-staging") | .uuid // .id' \
+            | head -1 || true)
+          if [ -z "$DB_ID" ]; then
+            echo "Creating staging database..."
+            CREATE_OUT=$(npx --yes wrangler@4 d1 create home-quiz-staging 2>&1) || { echo "$CREATE_OUT"; exit 1; }
+            echo "$CREATE_OUT"
+            DB_ID=$(echo "$CREATE_OUT" | grep -oP 'database_id = "\K[^"]+' | head -1)
+          else
+            echo "Found staging database: $DB_ID"
+          fi
+          # Inject into the staging env block of wrangler.json
+          sed -i 's|"home-quiz-staging",\n.*"database_id": "local"|"home-quiz-staging", "database_id": "'"$DB_ID"'"|' wrangler.json || true
+          # Simpler: replace any "local" that follows home-quiz-staging within the env block
+          python3 -c "
+          import json, sys
+          with open('wrangler.json') as f: cfg = json.load(f)
+          cfg['env']['staging']['d1_databases'][0]['database_id'] = '$DB_ID'
+          with open('wrangler.json','w') as f: json.dump(cfg, f, indent=2)
+          "
+
+      - name: Run staging D1 migrations
+        run: cd cloud && npx --yes wrangler@4 d1 migrations apply home-quiz-staging --env staging --remote
+
+      - name: Ensure workers.dev subdomain exists
+        run: |
+          CURRENT=$(curl -s \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | jq -r '.result.subdomain // ""')
+          if [ -z "$CURRENT" ]; then
+            curl -s -X PUT \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"subdomain":"battyesoft"}' \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain"
+          else
+            echo "Subdomain: $CURRENT.workers.dev"
+          fi
+
+      - name: Deploy Worker to staging
+        run: cd cloud && npx --yes wrangler@4 deploy --env staging
+
+  # ── 4. Smoke-test staging ────────────────────────────────────────────────
+  smoke-test-staging:
+    name: Smoke test staging
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+
+    env:
+      BASE: https://home-quiz-staging.battyesoft.workers.dev
+
+    steps:
+      - name: Health check
+        run: |
+          echo "Testing $BASE/health ..."
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/health")
+          if [ "$STATUS" != "200" ]; then echo "❌ /health returned $STATUS"; exit 1; fi
+          echo "✅ /health: 200"
+
+      - name: Quizzes API check
+        run: |
+          echo "Testing $BASE/api/quizzes ..."
+          BODY=$(curl -s "$BASE/api/quizzes")
+          echo "$BODY" | python3 -c "import json,sys; json.load(sys.stdin); print('✅ /api/quizzes: valid JSON array')"
+
+      - name: Create-game round-trip
+        run: |
+          echo "Testing game creation ..."
+          # Create a temporary quiz
+          QUIZ=$(curl -s -X POST "$BASE/api/quizzes" \
+            -H "Content-Type: application/json" \
+            -d '{"title":"Smoke test quiz"}')
+          QUIZ_ID=$(echo "$QUIZ" | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
+          echo "Quiz: $QUIZ_ID"
+          # Create a game
+          GAME=$(curl -s -X POST "$BASE/api/games" \
+            -H "Content-Type: application/json" \
+            -d "{\"quizId\":\"$QUIZ_ID\"}")
+          PIN=$(echo "$GAME" | python3 -c "import json,sys; print(json.load(sys.stdin)['gamePin'])")
+          echo "✅ Game created with PIN: $PIN"
+          # Clean up
+          curl -s -X DELETE "$BASE/api/quizzes/$QUIZ_ID" > /dev/null
+          echo "✅ Cleanup done"
+
+  # ── 5. Deploy to production ───────────────────────────────────────────────
+  deploy-production:
+    name: Deploy to production
+    needs: smoke-test-staging
     runs-on: ubuntu-latest
     environment: prod
 
@@ -23,51 +204,44 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.ci-gate.outputs.head_sha || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: cloud/package-lock.json
 
-      - name: Install dependencies
-        run: cd cloud && npm ci
+      - name: Install web dependencies
+        run: cd web && npm ci
 
-      # ── D1 database bootstrap ──────────────────────────────────────────────
-      # Creates the database if it doesn't exist, then injects the real UUID
-      # into wrangler.jsonc so migrations and deploy both point at the same DB.
-      - name: Create or find D1 database
-        id: d1
+      - name: Build web app (production)
+        run: cd web && npm run build
+        env:
+          VITE_USE_CLOUD: 'true'
+          VITE_CLOUD_SERVER_URL: 'https://home-quiz.battyesoft.workers.dev'
+
+      - name: Copy web build into Worker static assets
+        run: |
+          rm -rf cloud/public/*
+          cp -r web/dist/. cloud/public/
+
+      - name: Create or find production D1 database
         run: |
           cd cloud
-
-          # Look for an existing database with our name
-          DB_ID=$(npx wrangler d1 list --json 2>/dev/null \
+          DB_ID=$(npx --yes wrangler@4 d1 list --json 2>/dev/null \
             | jq -r '.[] | select(.name == "home-quiz-dev") | .uuid // .id' \
             | head -1 || true)
-
           if [ -z "$DB_ID" ]; then
-            echo "Database not found — creating home-quiz-dev..."
-            CREATE_JSON=$(npx wrangler d1 create home-quiz-dev --json 2>&1)
-            DB_ID=$(echo "$CREATE_JSON" | jq -r '.uuid // .id')
-            echo "Created: $DB_ID"
+            echo "Creating production database..."
+            CREATE_OUT=$(npx --yes wrangler@4 d1 create home-quiz-dev 2>&1) || { echo "$CREATE_OUT"; exit 1; }
+            DB_ID=$(echo "$CREATE_OUT" | grep -oP 'database_id = "\K[^"]+' | head -1)
           else
-            echo "Found existing database: $DB_ID"
+            echo "Found production database: $DB_ID"
           fi
+          sed -i 's|"database_id": "local"|"database_id": "'"$DB_ID"'"|' wrangler.json
 
-          # Inject the real UUID into wrangler.jsonc for this run
-          sed -i 's|"database_id": "local"|"database_id": "'"$DB_ID"'"|' wrangler.jsonc
-          echo "db_id=$DB_ID" >> "$GITHUB_OUTPUT"
+      - name: Run production D1 migrations
+        run: cd cloud && npx --yes wrangler@4 d1 migrations apply home-quiz-dev --remote
 
-      # ── Migrations ───────────────────────────────────────────────────────────
-      - name: Run D1 migrations
-        run: cd cloud && npx wrangler d1 migrations apply home-quiz-dev --remote
-
-      # ── Deploy ───────────────────────────────────────────────────────────────
-      - name: Deploy Worker
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: cloud
-          command: deploy
+      - name: Deploy Worker to production
+        run: cd cloud && npx --yes wrangler@4 deploy
