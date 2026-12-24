@@ -25,4 +25,4 @@ jobs:
         run: cd cloud && npm install --ignore-scripts
 
       - name: TypeScript check
-        run: cd cloud && npx tsc --noEmit
+        run: cd cloud && ./node_modules/.bin/tsc --noEmit
