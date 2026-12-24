@@ -1,57 +1,39 @@
 # Home Quiz
 
-A local Kahoot-style real-time quiz platform. Create quizzes with image/video questions, host live games with QR-code joining, speed-based scoring, and leaderboards — all running on your laptop with Android phones joining over WiFi.
+A Kahoot-style real-time quiz platform. Create quizzes with image questions, host live games with QR-code joining, speed-based scoring, and leaderboards — running on Cloudflare Workers + Durable Objects, with Android and browser players joining from anywhere.
 
 ---
 
 ## Components
 
-| Service | Tech | Port |
+| Component | Tech | Notes |
 |---|---|---|
-| `backend/` | Node.js, Express, Socket.io, SQLite | 3001 |
-| `web/` | React, Vite — quiz editor, host view, browser player | 3000 |
-| `flutter_app/` | Flutter — Android player app | — |
+| `cloud/` | Cloudflare Worker + Durable Objects, D1 (SQLite) | Backend API + WebSocket game server |
+| `web/` | React, Vite — quiz editor, host view, browser player | Served via Worker ASSETS binding |
+| `flutter_app/` | Flutter — Android player app | Connects to Worker WebSocket |
 
 ---
 
 ## Running locally
 
-### Docker (recommended)
-
 ```bash
-./start.sh        # auto-detects your LAN IP and starts both containers
+./dev.sh
 ```
 
-> `start.sh` sets `HOST_LAN_IP` so the QR code embeds your real WiFi address.
-> Plain `docker compose up -d` works too but the QR code will show `localhost`.
+This starts the Cloudflare Worker (backend + API) on `http://localhost:8787` and the Vite dev server (web UI) on `http://localhost:5173`. The Vite proxy forwards API and WebSocket requests to the Worker, so the full stack runs locally with hot reload.
 
 | URL | Purpose |
 |---|---|
-| http://localhost:3000 | Web app (create quizzes, host games, browser player) |
-| http://localhost:3001 | Backend API + WebSocket |
+| http://localhost:5173 | Web app (create quizzes, host games, browser player) |
+| http://localhost:8787 | Worker API + WebSocket (direct) |
 
-Data persists in `backend/data/quiz.db` and `backend/uploads/` between restarts.
+Local data persists in `cloud/.wrangler/state` between restarts. Press Ctrl-C to stop both processes.
 
-```bash
-docker compose down      # stop, keep data
-docker compose down -v   # stop + wipe volumes
-```
-
-### Local dev (hot reload)
-
-```bash
-# Terminal 1 — backend
-cd backend && npm install && node src/index.js
-
-# Terminal 2 — web
-cd web && npm install && npm run dev    # :5173, proxies /api and /socket.io to :3001
-```
+**Prerequisites:** Node.js, `npm install` in both `cloud/` and `web/`.
 
 ---
 
 ## Flutter Android app
-
-The app connects to the host laptop over WiFi — no USB needed once installed.
 
 **Install** (do once per device, or after rebuilding):
 ```bash
@@ -60,7 +42,7 @@ flutter build apk --debug
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-**Connect**: the app reads the server URL from the QR code shown on the host screen, so it works on any network without code changes.
+**Connect**: the app reads the server URL from the QR code shown on the host screen. By default it points to the production Worker (`https://home-quiz.battyesoft.workers.dev`), so no code changes are needed to play on any network.
 
 The app shows the question text and answer options directly on screen — no need to look at the host TV to read the question. The home screen displays the current build number (`v1.0.0 (N)`) so you can verify it matches the latest Play Store release.
 
@@ -68,10 +50,10 @@ The app shows the question text and answer options directly on screen — no nee
 
 ## Playing a game
 
-1. Open http://localhost:3000
-2. Create a quiz — questions, images/video, 4 answer options, mark correct answers
+1. Open http://localhost:5173 (local) or https://home-quiz.battyesoft.workers.dev (production)
+2. Create a quiz — questions, images, 4 answer options, mark correct answers
 3. Click **Host** on a quiz → QR code and 6-digit PIN appear
-4. Players join: scan the QR on a phone, or open `http://[your-ip]:3000/play?pin=XXXXXX`
+4. Players join: scan the QR on a phone, or open the URL with `?pin=XXXXXX`
 5. Click **Start Game** → questions pushed to all players in real time
 6. Speed scoring: faster correct answers score more (up to 1000 pts/question)
 7. Leaderboard between questions and at the end
@@ -87,19 +69,7 @@ The app shows the question text and answer options directly on screen — no nee
 
 ## Test coverage
 
-**Current totals: 34 Jest · 17 Playwright · 36 Flutter unit** (all run in CI)
-
-### Backend — Jest
-
-```bash
-cd backend && npm test
-```
-
-| File | What it covers |
-|---|---|
-| `tests/game.test.js` | Speed scoring, PIN generation |
-| `tests/api.test.js` | REST endpoints: quizzes, questions, games |
-| `tests/socket.test.js` | Full socket flow, disconnect notification, reconnect scenarios (mid-question, already answered, leaderboard phase, timer expired), "Game already started" regression |
+**Current totals: 17 Playwright · 36 Flutter unit** (all run in CI)
 
 ### Web — Playwright end-to-end
 
@@ -107,7 +77,7 @@ cd backend && npm test
 cd web && npx playwright test
 ```
 
-Requires the backend running on :3001.
+Requires the Worker running locally (`./dev.sh` or `wrangler dev --local` in `cloud/`).
 
 | File | What it tests |
 |---|---|
@@ -134,7 +104,7 @@ cd flutter_app && flutter test
 
 ### Flutter integration tests (device or emulator)
 
-Requires the backend running (see [Running locally](#running-locally)).
+Requires a network connection to the production Worker, or a local Worker running.
 
 ```bash
 cd flutter_app
@@ -158,12 +128,13 @@ Workflows are path-filtered: each only runs when its own component changes.
 
 | Workflow | Triggered by | What it checks |
 |---|---|---|
-| **Backend CI** | `backend/**` changes | Jest tests + API smoke test |
-| **Web CI** | `web/**` changes | React build + Playwright e2e |
+| **Cloud CI** | `cloud/**` changes | TypeScript type-check (`tsc --noEmit`) |
+| **Web CI** | `web/**` changes | React build + Playwright e2e (against `wrangler dev --local`) |
 | **Flutter CI** | `flutter_app/**` changes | Unit tests + widget tests + Android emulator integration tests (S1, S2, S4) + Android/web builds |
+| **Deploy Cloud** | Push to main (`cloud/**` or `web/**`) | Deploys to staging → smoke test → deploys to production → smoke test |
 | **Deploy Android** | Flutter CI green on main | Builds signed AAB, uploads to Play Store internal track |
 
-The deploy gate checks Backend CI and Web CI for the same commit. A CI that didn't run (no changes in that component) is treated as OK — only a CI that ran and failed blocks the deploy.
+The deploy gate checks Cloud CI and Web CI for the same commit. A CI that didn't run (no changes in that component) is treated as OK — only a CI that ran and failed blocks the deploy.
 
 CI status: [battyesoft/home-quiz actions](https://github.com/battyesoft/home-quiz/actions)
 
@@ -187,13 +158,13 @@ Or open: https://play.google.com/apps/internaltest/4701678439350462980
 
 ```
 home-quiz/
-├── backend/              Node.js API + Socket.io game server
+├── cloud/                Cloudflare Worker backend
 │   ├── src/
-│   │   ├── index.js      Express setup, /api/server-info endpoint
-│   │   ├── db.js         SQLite schema (auto-created on startup)
-│   │   ├── routes/       REST: quizzes, questions, games
-│   │   └── socket/       Real-time game events (player_join, host_next_question…)
-│   └── tests/            Jest unit + integration + socket tests
+│   │   ├── index.ts      Worker router (REST + WebSocket dispatch)
+│   │   ├── quiz-game.ts  Durable Object — one per game PIN
+│   │   └── routes/       REST: quizzes, questions, games
+│   ├── migrations/       D1 SQL schema
+│   └── wrangler.json     Worker config (staging + production environments)
 │
 ├── web/                  React + Vite frontend
 │   ├── src/pages/        HomePage, QuizEditor, HostGame, JoinPage, PlayerGame
@@ -202,11 +173,10 @@ home-quiz/
 ├── flutter_app/          Flutter Android player app
 │   ├── lib/
 │   │   ├── screens/      Home, Waiting, Question, Answered, GameEnd…
-│   │   ├── providers/    GameProvider (socket state machine with identity guard)
-│   │   └── config.dart   Server URL (port 3000 via nginx)
-│   └── test/             Unit + widget tests (mocked socket, no device)
+│   │   ├── providers/    GameProvider (WebSocket state machine)
+│   │   └── config.dart   Server URL (production Worker by default)
+│   └── test/             Unit + widget tests (mocked WebSocket, no device)
 │
-├── docker-compose.yml    Backend + web containers
-├── start.sh              Wrapper that injects HOST_LAN_IP for QR code
+├── dev.sh                Start full local dev environment (Worker + Vite)
 └── .github/workflows/    CI/CD for all three components
 ```
