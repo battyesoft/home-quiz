@@ -121,18 +121,11 @@ export default {
         return json({ lanIp: url.hostname, port: parseInt(url.port || '443') });
       }
 
-      // Not an API or WebSocket route — serve static assets (SPA fallback)
+      // Not an API or WebSocket route — pass through to static assets (SPA)
       if (pathname.startsWith('/api/') || pathname.startsWith('/games/')) {
         return json({ error: 'Not found' }, 404);
       }
-      // Serve index.html for all SPA routes (React Router handles the rest)
-      try {
-        const indexUrl = new URL('/index.html', request.url);
-        return env.ASSETS.fetch(new Request(indexUrl.toString(), request));
-      } catch (assetErr) {
-        console.error('ASSETS fetch error:', assetErr);
-        return json({ error: 'Not found' }, 404);
-      }
+      return env.ASSETS.fetch(request);
     } catch (err) {
       console.error(err);
       return json({ error: 'Internal server error' }, 500);
