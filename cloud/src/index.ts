@@ -7,6 +7,7 @@
  *   POST /api/quizzes              → create quiz
  *   GET  /api/quizzes/:id          → get quiz with questions + options
  *   POST /api/quizzes/:id/questions → add question
+ *   POST /api/quizzes/:id/upload   → upload image/video (stored as base64 data URL)
  *   POST /api/games                → create game, returns PIN
  *   GET  /api/games/:pin           → get game state
  *   GET  /api/server-info          → LAN IP for QR code (dev only)
@@ -76,6 +77,33 @@ export default {
       const addQMatch = pathname.match(/^\/api\/quizzes\/([^/]+)\/questions$/);
       if (addQMatch && method === 'POST') {
         return handleAddQuestion(request, env, json, addQMatch[1]);
+      }
+
+      // ── File upload → stored as base64 data URL in D1 ────────────────────
+      const uploadMatch = pathname.match(/^\/api\/quizzes\/([^/]+)\/upload$/);
+      if (uploadMatch && method === 'POST') {
+        try {
+          const formData = await request.formData();
+          const file = formData.get('file') as File | null;
+          if (!file) return json({ error: 'No file provided' }, 400);
+
+          const MAX_SIZE = 2 * 1024 * 1024; // 2 MB
+          if (file.size > MAX_SIZE) {
+            return json({ error: 'File too large (max 2 MB for cloud storage)' }, 413);
+          }
+
+          const buffer = await file.arrayBuffer();
+          const bytes = new Uint8Array(buffer);
+          let binary = '';
+          for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+          const base64 = btoa(binary);
+          const dataUrl = `data:${file.type};base64,${base64}`;
+
+          return json({ url: dataUrl });
+        } catch (err) {
+          console.error('Upload error:', err);
+          return json({ error: 'Upload failed' }, 500);
+        }
       }
 
       if (pathname === '/api/games' && method === 'POST') {
