@@ -131,7 +131,7 @@ All workflows are path-filtered and only run on pushes to `main`. Each one only 
 | **Cloud CI** | `cloud-ci.yml` | Push to `main` touching `cloud/**` | TypeScript type-check (`tsc --noEmit`) |
 | **Web CI** | `web-ci.yml` | Push to `main` touching `web/**` or `cloud/**` | React build + full Playwright e2e suite (Worker started locally via `wrangler dev`) |
 | **Flutter CI** | `flutter-ci.yml` | Push to `main` touching `flutter_app/**` | Unit tests, widget tests, Android emulator integration tests (S1, S2, S4), Android + web builds |
-| **Deploy Cloud** | `deploy-cloud.yml` | Push to `main` touching `cloud/**` or `web/**` | Deploys to staging → smoke test → deploys to production → smoke test. Gates on Cloud CI + Web CI passing for the same commit. |
+| **Deploy Cloud** | `deploy-cloud.yml` | Push to `main` touching `cloud/**` or `web/**` | Builds the React web app, bundles it into the Worker via ASSETS binding, then deploys to staging → smoke test → production → smoke test. Gates on Cloud CI + Web CI passing for the same commit. |
 | **Deploy Android** | `deploy-android.yml` | Flutter CI completes on `main` | Builds signed AAB, uploads to Play Store internal testing track |
 
 ### Deploy Cloud pipeline detail
