@@ -64,9 +64,4 @@ jobs:
 
       # ── Deploy ───────────────────────────────────────────────────────────────
       - name: Deploy Worker
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: cloud
-          command: deploy
+        run: cd cloud && npx --yes wrangler@4 deploy
