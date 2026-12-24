@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'config.dart';
 import 'providers/game_provider.dart';
-import 'providers/cloud_game_provider.dart';
 import 'screens/home_screen.dart';
 import 'theme/kahoot_theme.dart';
 
 void main() {
   runApp(
     ChangeNotifierProvider(
-      // Switch provider at build time via --dart-define=USE_CLOUD=true
-      create: (_) => kUseCloud ? CloudGameProvider() as ChangeNotifier : GameProvider(),
+      create: (_) => GameProvider(),
       child: const HomeQuizApp(),
     ),
   );
