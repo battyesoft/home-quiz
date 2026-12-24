@@ -11,3 +11,4 @@ String get kServerUrl {
   if (_definedUrl.isNotEmpty) return _definedUrl;
   return 'https://home-quiz-staging.battyesoft.workers.dev';
 }
+
