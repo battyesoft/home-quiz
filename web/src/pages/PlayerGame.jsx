@@ -57,7 +57,7 @@ function PlayerProgressiveImage({ src, timeLimit, answered }) {
   )
 }
 import { useNavigate } from 'react-router-dom'
-import { socket } from '../socket'
+import { useCloudSocket } from '../hooks/useCloudSocket'
 
 const COLOURS = ['#e21b3c', '#1368ce', '#d89e00', '#26890c']
 const ICONS   = ['▲', '◆', '●', '■']
@@ -83,9 +83,12 @@ export default function PlayerGame() {
   const [timeLeft, setTimeLeft] = useState(0)
   const timerRef = useRef(null)
 
-  const gamePin = sessionStorage.getItem('hq_pin')
+  const gamePin    = sessionStorage.getItem('hq_pin')
   const playerName = sessionStorage.getItem('hq_name')
-  const myAvatar = sessionStorage.getItem('hq_avatar') || '\uD83E\uDD81'
+  const myAvatar   = sessionStorage.getItem('hq_avatar') || '\uD83E\uDD81'
+
+  // Always use cloud WebSocket
+  const socket = useCloudSocket(gamePin)
 
   // If arrived here directly (e.g. page refresh), re-emit join
   useEffect(() => {

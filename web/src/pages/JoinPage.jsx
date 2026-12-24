@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { socket } from '../socket'
+import { useCloudSocket } from '../hooks/useCloudSocket'
 
 const AVATARS = [
   '\uD83E\uDD81', // lion
@@ -34,6 +34,9 @@ export default function JoinPage() {
   const [selectedAvatar, setSelectedAvatar] = useState(AVATARS[0])
   const [joining, setJoining] = useState(false)
   const [error, setError] = useState(null)
+
+  // Always use cloud WebSocket; connects imperatively when emit('player_join', …) is called
+  const socket = useCloudSocket(null)
 
   const join = () => {
     const trimPin = pin.trim()

@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config.dart';
 import '../providers/game_provider.dart';
 import '../theme/kahoot_theme.dart';
 import '../widgets/bubble_background.dart';
@@ -209,6 +210,26 @@ class _HomeScreenState extends State<HomeScreen> {
                       color: KahootColors.textDark.withValues(alpha: 0.6),
                     ),
                   ),
+                  if (kServerUrl.contains('staging')) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade700,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'STAGING',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 40),
                   // Avatar picker
                   _AvatarPicker(

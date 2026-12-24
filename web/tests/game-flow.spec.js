@@ -1,4 +1,4 @@
-// Requires the backend to be running on port 3001.
+// Requires the backend to be running on port 8787.
 import { test, expect } from './fixtures.js'
 
 test('host a game - shows QR and PIN', async ({ page, request, createQuiz }) => {
