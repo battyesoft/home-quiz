@@ -99,9 +99,10 @@ export function useCloudSocket(initPin = null, { serverUrl = DEFAULT_SERVER } = 
             sendOrQueue({ type: 'join', playerName: data.playerName, avatar: data.playerAvatar })
             break
 
-          // Host "join" in socket.io world just (re-)joined the room.
-          // In DO world the host's WS connection IS the join — no message needed.
+          // Host join: connect WS to the game then initialise waiting state in the DO.
           case 'host_join':
+            connectRef.current(data.gamePin)
+            sendOrQueue({ type: 'host_init', quizId: data.quizId })
             break
 
           // Host starts the game; quizId is required by the DO
