@@ -1,7 +1,7 @@
 name: Deploy Android to Play Store
 
 # Triggered when Flutter CI completes on main (Flutter CI is the longest
-# so Backend CI and Web CI are already done by the time it finishes).
+# so Cloud CI and Web CI are already done by the time it finishes).
 # A gate step verifies ALL THREE passed on the same commit before deploying.
 on:
   workflow_run:
@@ -32,7 +32,7 @@ jobs:
           REPO="${{ github.repository }}"
           ALL_PASS=true
 
-          for WORKFLOW_NAME in "Backend CI" "Web CI" "Flutter CI"; do
+          for WORKFLOW_NAME in "Cloud CI" "Web CI" "Flutter CI"; do
             WF_ID=$(gh api "repos/$REPO/actions/workflows" \
               --jq ".workflows[] | select(.name == \"$WORKFLOW_NAME\") | .id")
 
