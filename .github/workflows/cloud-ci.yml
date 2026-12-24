@@ -23,11 +23,14 @@ jobs:
 
       - name: TypeScript check
         # Install only the type-checking dependencies in an isolated directory
-        # to avoid wrangler's platform-specific binary deps breaking npm install
+        # to avoid wrangler's platform-specific binary deps breaking npm install.
+        # Symlink the node_modules into cloud/ so TypeScript can resolve the types.
         run: |
           mkdir -p /tmp/ts-check
           cd /tmp/ts-check
           npm init -y > /dev/null
           npm install --silent --ignore-scripts typescript@5 @cloudflare/workers-types
+          # Symlink so tsc finds types relative to cloud/
+          ln -sf /tmp/ts-check/node_modules $GITHUB_WORKSPACE/cloud/node_modules
           ./node_modules/.bin/tsc -p $GITHUB_WORKSPACE/cloud/tsconfig.json --noEmit
           echo "✅ TypeScript check passed"
