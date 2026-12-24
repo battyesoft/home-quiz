@@ -62,6 +62,25 @@ jobs:
       - name: Run D1 migrations
         run: cd cloud && npx --yes wrangler@4 d1 migrations apply home-quiz-dev --remote
 
+      # ── workers.dev subdomain ─────────────────────────────────────────────
+      # Register a workers.dev subdomain if the account doesn't have one yet.
+      - name: Ensure workers.dev subdomain exists
+        run: |
+          CURRENT=$(curl -s \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | jq -r '.result.subdomain // ""')
+          if [ -z "$CURRENT" ]; then
+            echo "No subdomain found — registering battyesoft.workers.dev..."
+            curl -s -X PUT \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"subdomain":"battyesoft"}' \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain"
+          else
+            echo "Subdomain already registered: $CURRENT.workers.dev"
+          fi
+
       # ── Deploy ───────────────────────────────────────────────────────────────
       - name: Deploy Worker
         run: cd cloud && npx --yes wrangler@4 deploy
