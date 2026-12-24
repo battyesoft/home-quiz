@@ -137,15 +137,8 @@ jobs:
           fi
 
           echo "Injecting DB_ID=$DB_ID into wrangler.json staging env..."
-          python3 << PYEOF
-import json
-with open('wrangler.json') as f:
-    cfg = json.load(f)
-cfg['env']['staging']['d1_databases'][0]['database_id'] = '$DB_ID'
-with open('wrangler.json', 'w') as f:
-    json.dump(cfg, f, indent=2)
-print("Done. Staging DB ID: " + cfg['env']['staging']['d1_databases'][0]['database_id'])
-PYEOF
+          jq --arg id "$DB_ID" '.env.staging.d1_databases[0].database_id = $id' wrangler.json > wrangler.json.tmp && mv wrangler.json.tmp wrangler.json
+          echo "Done. Staging DB ID: $DB_ID"
 
       - name: Run staging D1 migrations
         run: cd cloud && npx --yes wrangler@4 d1 migrations apply home-quiz-staging --env staging --remote
@@ -191,18 +184,7 @@ PYEOF
           echo "Testing $BASE/api/quizzes ..."
           BODY=$(curl -s "$BASE/api/quizzes")
           echo "Response: $BODY"
-          echo "$BODY" | python3 -c "
-import json,sys
-body = sys.stdin.read()
-try:
-    data = json.loads(body)
-    assert isinstance(data, list), 'Expected array, got: ' + type(data).__name__
-    print('✅ /api/quizzes: valid JSON array (' + str(len(data)) + ' items)')
-except Exception as e:
-    print('❌ /api/quizzes failed:', e)
-    print('Raw body:', repr(body[:200]))
-    sys.exit(1)
-"
+          echo "$BODY" | python3 -c "import json,sys; d=json.loads(sys.stdin.read()); assert isinstance(d,list), 'Expected array'; print('✅ /api/quizzes: valid JSON array (' + str(len(d)) + ' items)')" || { echo "❌ /api/quizzes check failed"; exit 1; }
 
       - name: Create-game round-trip
         run: |
@@ -296,17 +278,7 @@ except Exception as e:
         run: |
           BODY=$(curl -s "$BASE/api/quizzes")
           echo "Response: $BODY"
-          echo "$BODY" | python3 -c "
-import json,sys
-body = sys.stdin.read()
-try:
-    data = json.loads(body)
-    assert isinstance(data, list)
-    print('✅ /api/quizzes: valid JSON (' + str(len(data)) + ' items)')
-except Exception as e:
-    print('❌ /api/quizzes failed:', e, '| body:', repr(body[:200]))
-    sys.exit(1)
-"
+          echo "$BODY" | python3 -c "import json,sys; d=json.loads(sys.stdin.read()); assert isinstance(d,list); print('✅ /api/quizzes: valid JSON (' + str(len(d)) + ' items)')" || { echo "❌ /api/quizzes check failed"; exit 1; }
 
       - name: Create-game round-trip
         run: |
