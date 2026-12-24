@@ -21,9 +21,10 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies
-        run: cd cloud && npm install --ignore-scripts
-
       - name: TypeScript check
-        # Pin to TypeScript 5 — latest TS7 has different CLI behaviour
-        run: cd cloud && npx --yes --package typescript@5 tsc --noEmit
+        # Install only TypeScript (avoids the workerd platform-binary issue)
+        # then run tsc against the cloud/tsconfig.json
+        run: |
+          cd cloud
+          npm install --ignore-scripts typescript@5 @cloudflare/workers-types
+          ./node_modules/.bin/tsc --noEmit
