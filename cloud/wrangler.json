@@ -35,7 +35,14 @@
   },
   "env": {
     "staging": {
-      "name": "home-quiz-staging"
+      "name": "home-quiz-staging",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "home-quiz-staging",
+          "database_id": "local"
+        }
+      ]
     },
     "production": {
       "name": "home-quiz"
