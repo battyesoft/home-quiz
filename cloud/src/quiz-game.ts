@@ -88,8 +88,10 @@ export class QuizGame {
 
     const { 0: client, 1: server } = new WebSocketPair();
 
-    // Hibernation API: the DO can be evicted while sockets are idle.
-    this.state.acceptWebSocket(server);
+    // Assign a stable session ID as a tag — this persists across hibernation.
+    // Tags are the ONLY way to identify a WebSocket after the DO wakes up.
+    const sessionId = crypto.randomUUID();
+    this.state.acceptWebSocket(server, [sessionId]);
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -101,7 +103,9 @@ export class QuizGame {
     let msg: Record<string, unknown>;
     try { msg = JSON.parse(message); } catch { return; }
 
-    const sessionId = this.state.getTags(ws)[0] ?? this.getOrTagSocket(ws);
+    // Tags are set at acceptWebSocket time — this is the stable session ID.
+    const sessionId = this.state.getTags(ws)[0];
+    if (!sessionId) return; // should never happen
     this.sockets.set(sessionId, ws);
 
     const type = msg.type as string;
@@ -123,7 +127,8 @@ export class QuizGame {
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
-    const sessionId = this.getOrTagSocket(ws);
+    const sessionId = this.state.getTags(ws)[0];
+    if (!sessionId) return;
     this.sockets.delete(sessionId);
 
     const playerId = this.sessionToPlayerId.get(sessionId);
@@ -544,13 +549,4 @@ export class QuizGame {
   }
 
   // ── Utility ──────────────────────────────────────────────────────────────────
-
-  private getOrTagSocket(ws: WebSocket): string {
-    const tags = this.state.getTags(ws);
-    if (tags.length > 0) return tags[0];
-    const id = crypto.randomUUID();
-    // Tags can only be set at acceptWebSocket time; fall back to a runtime map
-    this.sockets.set(id, ws);
-    return id;
-  }
 }
