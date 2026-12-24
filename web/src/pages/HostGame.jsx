@@ -135,7 +135,7 @@ export default function HostGame() {
             const data = await r.json()
             if (data.state === 'waiting' || data.state === 'active') {
               setGamePin(storedPin)
-              socket.emit('host_join', { gamePin: storedPin })
+              socket.emit('host_join', { gamePin: storedPin, quizId })
               return
             }
           }
@@ -154,7 +154,7 @@ export default function HostGame() {
         const data = await r.json()
         sessionStorage.setItem(storageKey, data.gamePin)
         setGamePin(data.gamePin)
-        socket.emit('host_join', { gamePin: data.gamePin })
+        socket.emit('host_join', { gamePin: data.gamePin, quizId })
       } catch (_) {
         setError('Failed to create game')
       }
@@ -170,7 +170,7 @@ export default function HostGame() {
     // re-emit host_join to get back into the room and update host_socket_id.
     const onConnect = () => {
       if (gamePin) {
-        socket.emit('host_join', { gamePin })
+        socket.emit('host_join', { gamePin, quizId })
       }
     }
 

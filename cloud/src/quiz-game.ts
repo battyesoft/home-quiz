@@ -114,6 +114,9 @@ export class QuizGame {
       case 'join':
         await this.handleJoin(ws, sessionId, msg);
         break;
+      case 'host_init':
+        await this.handleHostInit(ws, sessionId, msg);
+        break;
       case 'host_start':
         await this.handleHostStart(ws, sessionId, msg);
         break;
@@ -228,7 +231,7 @@ export class QuizGame {
     this.broadcastPlayerList(gameState);
   }
 
-  private async handleHostStart(
+  private async handleHostInit(
     ws: WebSocket, sessionId: string, msg: Record<string, unknown>
   ): Promise<void> {
     const quizId = msg.quizId as string;
@@ -236,10 +239,9 @@ export class QuizGame {
       this.send(ws, { type: 'error', message: 'quizId required' });
       return;
     }
-
     let gameState = await this.loadGameState();
     if (!gameState) {
-      // First connection — create the game state (the DO is named by PIN)
+      // First host connection — create the waiting game state
       const pin = this.state.id.name ?? 'UNKNOWN';
       gameState = {
         pin,
@@ -251,6 +253,37 @@ export class QuizGame {
         hostSessionId: sessionId,
         questionOrder: [],
       };
+      await this.saveGameState(gameState);
+    } else {
+      // Reconnect — just update the host session ID
+      gameState.hostSessionId = sessionId;
+      await this.saveGameState(gameState);
+    }
+    // Reload any players persisted in storage
+    const stored = await this.state.storage.get<Record<string, Player>>('players');
+    if (stored) {
+      for (const [id, p] of Object.entries(stored)) {
+        if (!this.players.has(id)) this.players.set(id, p);
+      }
+    }
+    const players = [...this.players.values()]
+      .map(p => ({ id: p.id, name: p.name, avatar: p.avatar }));
+    this.send(ws, { type: 'lobby_ready', players, gamePin: gameState.pin });
+  }
+
+  private async handleHostStart(
+    ws: WebSocket, sessionId: string, msg: Record<string, unknown>
+  ): Promise<void> {
+    const quizId = msg.quizId as string;
+    if (!quizId) {
+      this.send(ws, { type: 'error', message: 'quizId required' });
+      return;
+    }
+
+    const gameState = await this.loadGameState();
+    if (!gameState) {
+      this.send(ws, { type: 'error', message: 'Game not initialized' });
+      return;
     }
 
     if (gameState.state !== 'waiting') {
