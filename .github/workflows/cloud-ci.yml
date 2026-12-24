@@ -22,9 +22,12 @@ jobs:
           node-version: '22'
 
       - name: TypeScript check
-        # Install only TypeScript (avoids the workerd platform-binary issue)
-        # then run tsc against the cloud/tsconfig.json
+        # Install only the type-checking dependencies in an isolated directory
+        # to avoid wrangler's platform-specific binary deps breaking npm install
         run: |
-          cd cloud
-          npm install --ignore-scripts typescript@5 @cloudflare/workers-types
-          ./node_modules/.bin/tsc --noEmit
+          mkdir -p /tmp/ts-check
+          cd /tmp/ts-check
+          npm init -y > /dev/null
+          npm install --silent --ignore-scripts typescript@5 @cloudflare/workers-types
+          ./node_modules/.bin/tsc -p $GITHUB_WORKSPACE/cloud/tsconfig.json --noEmit
+          echo "✅ TypeScript check passed"
