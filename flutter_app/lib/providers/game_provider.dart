@@ -1,21 +1,31 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
-import 'package:socket_io_client/socket_io_client.dart' as io;
+import 'package:web_socket_channel/web_socket_channel.dart';
+
 import '../config.dart';
-import '../utils/socket_client.dart';
-import '../utils/real_socket_client.dart';
 
-/// Creates the production socket.  Injecting a different factory in tests
-/// avoids the need to connect to a real server.
-typedef SocketClientFactory = SocketClient Function(
-    String url, Map<String, dynamic> opts);
+/// Builds a WebSocket URL from an HTTP base URL and a game PIN.
+///
+/// http://host:port  ->  ws://host:port/games/{pin}/ws
+/// https://host      ->  wss://host/games/{pin}/ws
+String _toWsUrl(String serverUrl, String pin) {
+  final scheme = serverUrl.startsWith('https') ? 'wss' : 'ws';
+  final base = serverUrl
+      .replaceFirst(RegExp(r'^https?://'), '$scheme://')
+      .replaceAll(RegExp(r'/$'), '');
+  return '$base/games/$pin/ws';
+}
 
+/// Game state provider that connects to the Cloudflare Durable Objects
+/// backend over native WebSocket.
 class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   // ── State ────────────────────────────────────────────────────────────────
   String phase = 'home'; // home | connecting | waiting | question | answered | result | leaderboard | ended
   String gamePin = '';
   String playerName = '';
-  String selectedAvatar = '\uD83E\uDD81';
+  String selectedAvatar = '\u{1F981}'; // 🦁
   String connectionError = '';
   Map<String, dynamic> currentQuestion = {};
   Map<String, dynamic> lastAnswerResult = {};
@@ -23,27 +33,16 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   List<dynamic> leaderboard = [];
 
   // ── Internals ────────────────────────────────────────────────────────────
-  SocketClient? _socket;
-  final SocketClientFactory _socketFactory;
+  WebSocketChannel? _channel;
+  StreamSubscription<dynamic>? _sub;
+  bool _isDisposed = false;
 
-  GameProvider({SocketClientFactory? socketFactory})
-      : _socketFactory = socketFactory ?? _defaultFactory {
-    // Register for lifecycle events so we can reconnect when the app resumes
-    // from background and the WebSocket has been closed by Android.
+  GameProvider() {
     WidgetsBinding.instance.addObserver(this);
-  }
-
-  static SocketClient _defaultFactory(String url, Map<String, dynamic> opts) {
-    final socket = io.io(url, opts);
-    return RealSocketClient(socket);
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────
 
-  /// Called by Flutter when the app lifecycle state changes.
-  /// On [AppLifecycleState.resumed] we force a reconnect if the WebSocket
-  /// dropped while the app was in background (Android is aggressive about
-  /// killing network connections for backgrounded apps).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -51,13 +50,11 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Re-opens the socket connection when we are in a game but the connection
-  /// has dropped.  The existing 'connect' handler on the socket re-emits
-  /// player_join automatically once the connection is established.
   void _reconnectIfNeeded() {
-    if (_socket == null || phase == 'home') return;
-    if (!_socket!.isConnected) {
-      _socket!.connect();
+    if (phase == 'home' || gamePin.isEmpty) return;
+    // If the channel sink is closed, reconnect.
+    if (_channel == null) {
+      _connectWs(gamePin, playerName, selectedAvatar, serverUrl: kServerUrl);
     }
   }
 
@@ -68,121 +65,145 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// Connects to the backend for the given [pin] and [name].
+  /// [serverUrl] defaults to [kServerUrl] from config.dart.
   void connect(String pin, String name, {String? serverUrl}) {
-    // Disconnect any existing socket before creating a new one
-    _socket?.disconnect();
-    _socket = null;
+    disconnect();
 
     gamePin = pin;
     playerName = name;
     connectionError = '';
-    phase = 'connecting'; // Show connecting spinner — only 'waiting' after backend confirms
+    phase = 'connecting';
     notifyListeners();
 
-    final url = serverUrl ?? kServerUrl;
-    final newSocket = _socketFactory(url, <String, dynamic>{
-      'transports': ['websocket'],
-      'autoConnect': false,
-      'reconnection': false,
-    });
-    _socket = newSocket;
-
-    // Every handler checks (identical) socket identity before acting.
-    // If this socket was replaced by a newer connect() call, its events
-    // are silently dropped so they can't corrupt the new session's state.
-    newSocket.on('connect', (_) {
-      if (!identical(_socket, newSocket)) return;
-      newSocket.emit('player_join', {
-        'gamePin': pin,
-        'playerName': name,
-        'playerAvatar': selectedAvatar,
-      });
-    });
-
-    // Backend confirms the join — only now show "You're in!"
-    newSocket.on('joined', (_) {
-      if (!identical(_socket, newSocket)) return;
-      phase = 'waiting';
-      _notifyIfAlive();
-    });
-
-    // Connection error — go back to home with a message
-    newSocket.on('error', (data) {
-      if (!identical(_socket, newSocket)) return;
-      if (phase == 'ended') return;
-      final msg = (data is Map ? data['message'] : data?.toString()) ?? 'Connection failed';
-      connectionError = msg;
-      phase = 'home';
-      _socket?.disconnect();
-      _socket = null;
-      _notifyIfAlive();
-    });
-
-    newSocket.on('connect_error', (_) {
-      if (!identical(_socket, newSocket)) return;
-      if (phase == 'ended') return;
-      connectionError = 'Could not connect to server';
-      phase = 'home';
-      _socket?.disconnect();
-      _socket = null;
-      _notifyIfAlive();
-    });
-
-    newSocket.on('question', (data) {
-      if (!identical(_socket, newSocket)) return;
-      currentQuestion = Map<String, dynamic>.from(data as Map);
-      final alreadyAnswered = currentQuestion['alreadyAnswered'] == true;
-      final questionEnded = currentQuestion['questionEnded'] == true;
-      phase = (alreadyAnswered || questionEnded) ? 'answered' : 'question';
-      _notifyIfAlive();
-    });
-
-    newSocket.on('answer_result', (data) {
-      if (!identical(_socket, newSocket)) return;
-      lastAnswerResult = Map<String, dynamic>.from(data as Map);
-      final points = lastAnswerResult['points'] ?? 0;
-      myPoints += (points as num).toInt();
-      phase = 'result';
-      _notifyIfAlive();
-    });
-
-    newSocket.on('leaderboard', (data) {
-      if (!identical(_socket, newSocket)) return;
-      final map = data as Map;
-      leaderboard = List<dynamic>.from(map['leaderboard'] as List? ?? []);
-      phase = 'leaderboard';
-      _notifyIfAlive();
-    });
-
-    newSocket.on('game_ended', (data) {
-      if (!identical(_socket, newSocket)) return;
-      if (data is Map && data['leaderboard'] is List) {
-        leaderboard = List<dynamic>.from(data['leaderboard'] as List);
-      }
-      phase = 'ended';
-      _notifyIfAlive();
-      _socket?.disconnect();
-      _socket = null;
-    });
-
-    newSocket.connect();
+    _connectWs(pin, name, selectedAvatar, serverUrl: serverUrl ?? kServerUrl);
   }
 
+  void _connectWs(String pin, String name, String avatar, {required String serverUrl}) {
+    final uri = Uri.parse(_toWsUrl(serverUrl, pin));
+
+    WebSocketChannel channel;
+    try {
+      channel = WebSocketChannel.connect(uri);
+    } catch (e) {
+      connectionError = 'Could not connect to server';
+      phase = 'home';
+      _notifyIfAlive();
+      return;
+    }
+
+    _channel = channel;
+
+    // Send join message once the connection is ready.
+    // web_socket_channel surfaces connection errors on the stream, not via
+    // connect(), so we send eagerly and handle errors from the stream.
+    _send({'type': 'join', 'playerName': name, 'avatar': avatar});
+
+    _sub = channel.stream.listen(
+      (raw) {
+        if (!identical(_channel, channel)) return;
+        _handleMessage(raw as String);
+      },
+      onError: (Object err) {
+        if (!identical(_channel, channel)) return;
+        if (phase == 'ended') return;
+        connectionError = 'Connection error';
+        phase = 'home';
+        _cleanup();
+        _notifyIfAlive();
+      },
+      onDone: () {
+        if (!identical(_channel, channel)) return;
+        // Server closed the connection; go home unless game ended normally.
+        if (phase != 'ended') {
+          connectionError = 'Disconnected from server';
+          phase = 'home';
+          _cleanup();
+          _notifyIfAlive();
+        }
+      },
+    );
+  }
+
+  void _handleMessage(String raw) {
+    Map<String, dynamic> msg;
+    try {
+      msg = (jsonDecode(raw) as Map).cast<String, dynamic>();
+    } catch (_) {
+      return;
+    }
+
+    final type = msg['type'] as String? ?? '';
+
+    switch (type) {
+      case 'joined':
+        phase = 'waiting';
+        _notifyIfAlive();
+        break;
+
+      case 'error':
+        if (phase == 'ended') return;
+        final message = (msg['message'] as String?) ?? 'Connection failed';
+        connectionError = message;
+        phase = 'home';
+        _cleanup();
+        _notifyIfAlive();
+        break;
+
+      case 'question':
+        currentQuestion = Map<String, dynamic>.from(msg);
+        final alreadyAnswered = currentQuestion['alreadyAnswered'] == true;
+        final questionEnded   = currentQuestion['questionEnded']   == true;
+        phase = (alreadyAnswered || questionEnded) ? 'answered' : 'question';
+        _notifyIfAlive();
+        break;
+
+      case 'answer_result':
+        lastAnswerResult = Map<String, dynamic>.from(msg);
+        final points = lastAnswerResult['points'] ?? 0;
+        myPoints += (points as num).toInt();
+        phase = 'result';
+        _notifyIfAlive();
+        break;
+
+      case 'leaderboard':
+        final lb = msg['leaderboard'];
+        leaderboard = lb is List ? List<dynamic>.from(lb) : [];
+        phase = 'leaderboard';
+        _notifyIfAlive();
+        break;
+
+      case 'game_ended':
+        final lb = msg['leaderboard'];
+        if (lb is List) leaderboard = List<dynamic>.from(lb);
+        phase = 'ended';
+        _notifyIfAlive();
+        _cleanup();
+        break;
+
+      // Host-only events that the player client can safely ignore
+      case 'player_joined':
+      case 'player_answered':
+      case 'player_disconnected':
+      case 'player_reconnected':
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  /// Sends a player answer for the current question.
   void emitAnswer(int questionIndex, int optionIndex) {
-    _socket?.emit('player_answer', {
-      'gamePin': gamePin,
-      'questionIndex': questionIndex,
-      'optionIndex': optionIndex,
-    });
+    _send({'type': 'answer', 'optionIndex': optionIndex});
   }
 
   void disconnect() {
-    _socket?.disconnect();
-    _socket = null;
+    _cleanup();
     phase = 'home';
     gamePin = '';
     playerName = '';
-    selectedAvatar = '\uD83E\uDD81';
+    selectedAvatar = '\u{1F981}';
     currentQuestion = {};
     lastAnswerResult = {};
     myPoints = 0;
@@ -190,56 +211,29 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// For unit tests only: simulate receiving a socket event without a real
-  /// connection.  Calls the same state-mutation logic as the real handlers.
-  @visibleForTesting
-  void processSocketEvent(String event, dynamic data) {
-    switch (event) {
-      case 'question':
-        currentQuestion = Map<String, dynamic>.from(data as Map);
-        phase = 'question';
-        notifyListeners();
-        break;
-      case 'answer_result':
-        lastAnswerResult = Map<String, dynamic>.from(data as Map);
-        final points = lastAnswerResult['points'] ?? 0;
-        myPoints += (points as num).toInt();
-        phase = 'result';
-        notifyListeners();
-        break;
-      case 'leaderboard':
-        final map = data as Map;
-        leaderboard = List<dynamic>.from(map['leaderboard'] as List? ?? []);
-        phase = 'leaderboard';
-        notifyListeners();
-        break;
-      case 'game_ended':
-        if (data is Map && data['leaderboard'] is List) {
-          leaderboard = List<dynamic>.from(data['leaderboard'] as List);
-        }
-        phase = 'ended';
-        notifyListeners();
-        break;
-    }
+  // ── Helpers ───────────────────────────────────────────────────────────────
+
+  void _send(Map<String, dynamic> msg) {
+    try {
+      _channel?.sink.add(jsonEncode(msg));
+    } catch (_) { /* connection may not be open yet or already closed */ }
+  }
+
+  void _cleanup() {
+    _sub?.cancel();
+    _sub = null;
+    _channel?.sink.close();
+    _channel = null;
   }
 
   @override
   void dispose() {
     _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
-    _socket?.disconnect();
-    _socket = null;
+    _cleanup();
     super.dispose();
   }
 
-  // Tracks whether this provider instance has been disposed.  Socket event
-  // callbacks capture [this] and may fire after dispose() (e.g. when the
-  // Provider package disposes the old value via addPostFrameCallback while a
-  // reconnect or delayed packet is in-flight).  Checking this flag prevents
-  // the assert inside notifyListeners() from throwing.
-  bool _isDisposed = false;
-
-  // Safe wrapper — skips notifyListeners if the provider is already disposed.
   void _notifyIfAlive() {
     if (!_isDisposed) notifyListeners();
   }
