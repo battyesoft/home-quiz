@@ -40,7 +40,11 @@ jobs:
 
           if [ -z "$DB_ID" ]; then
             echo "Database not found — creating home-quiz-dev..."
-            CREATE_JSON=$(npx --yes wrangler@3 d1 create home-quiz-dev --json 2>&1)
+            CREATE_JSON=$(npx --yes wrangler@3 d1 create home-quiz-dev --json 2>&1) || {
+              echo "Create failed. wrangler output:"
+              echo "$CREATE_JSON"
+              exit 1
+            }
             DB_ID=$(echo "$CREATE_JSON" | jq -r '.uuid // .id')
             echo "Created: $DB_ID"
           else
