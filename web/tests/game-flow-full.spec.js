@@ -1,4 +1,4 @@
-// Requires the backend running on port 3001 and the Vite dev server on 5173.
+// Requires the backend running on port 8787 and the Vite dev server on 5173.
 import { test, expect } from './fixtures.js'
 
 test('full game: host starts, player answers, leaderboard shown', async ({
