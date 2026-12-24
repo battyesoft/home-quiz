@@ -4,7 +4,9 @@ on:
     branches: [main]
     paths:
       - 'web/**'
+      - 'cloud/**'
       - '.github/workflows/web-ci.yml'
+
 jobs:
   build:
     name: Web build check
@@ -21,26 +23,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # Install backend deps and start the backend server in the background
-      - run: cd backend && npm ci
-      - run: cd backend && node src/index.js &
-      # Install web deps and Playwright browsers
-      - run: cd web && npm ci
-      - run: cd web && npx playwright install chromium --with-deps
-      # Set socket URL to bypass Vite proxy — the Vite dev-server proxy can
-      # time out long-poll GET requests (socket.io's polling transport), causing
-      # the player socket to reconnect and lose room membership. By connecting
-      # directly to port 3001, we bypass the proxy entirely in CI.
-      - run: echo "VITE_SOCKET_URL=http://localhost:3001" > web/.env.local
-      # Run all Playwright tests serially (--workers=1) — the backend is a
-      # shared in-memory SQLite instance, so parallel test workers cause race
-      # conditions on player/game socket state.
-      # --retries=1 handles transient socket-timing flakes (polling transport
-      # has inherent latency that can occasionally race React effect cleanup).
-      - run: cd web && npx playwright test --reporter=line --workers=1 --retries=1
+
+      # ── Start the Cloudflare Worker backend ──────────────────────────────
+      # wrangler dev --local emulates the Worker, D1 and Durable Objects
+      # on-device — no account or internet needed.
+      - name: Start Worker backend
+        run: |
+          cd cloud
+          npx --yes wrangler@4 dev --local \
+            --persist-to .wrangler/state &
+          # Wait until the health endpoint responds
+          for i in $(seq 1 20); do
+            curl -sf http://localhost:8787/health && break
+            sleep 1
+          done
+        env:
+          CLOUDFLARE_API_TOKEN: unused
+
+      # ── Web app ──────────────────────────────────────────────────────────
+      - name: Install web dependencies
+        run: cd web && npm ci
+
+      - name: Install Playwright browsers
+        run: cd web && npx playwright install chromium --with-deps
+
+      # ── Run tests ────────────────────────────────────────────────────────
+      # Workers run serially (--workers=1) because the Worker backend is a
+      # shared in-process D1/DO instance and parallel tests would race.
+      - name: Run Playwright tests
+        run: cd web && npx playwright test --reporter=line --workers=1 --retries=1
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
