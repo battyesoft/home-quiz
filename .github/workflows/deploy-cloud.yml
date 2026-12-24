@@ -245,3 +245,38 @@ jobs:
 
       - name: Deploy Worker to production
         run: cd cloud && npx --yes wrangler@4 deploy
+
+  # ── 6. Smoke-test production ───────────────────────────────────────────────
+  smoke-test-production:
+    name: Smoke test production
+    needs: deploy-production
+    runs-on: ubuntu-latest
+
+    env:
+      BASE: https://home-quiz.battyesoft.workers.dev
+
+    steps:
+      - name: Health check
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/health")
+          if [ "$STATUS" != "200" ]; then echo "❌ /health returned $STATUS"; exit 1; fi
+          echo "✅ /health: 200"
+
+      - name: Quizzes API check
+        run: |
+          BODY=$(curl -s "$BASE/api/quizzes")
+          echo "$BODY" | python3 -c "import json,sys; json.load(sys.stdin); print('✅ /api/quizzes: valid JSON')"
+
+      - name: Create-game round-trip
+        run: |
+          QUIZ=$(curl -s -X POST "$BASE/api/quizzes" \
+            -H "Content-Type: application/json" \
+            -d '{"title":"Prod smoke test"}')
+          QUIZ_ID=$(echo "$QUIZ" | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
+          GAME=$(curl -s -X POST "$BASE/api/games" \
+            -H "Content-Type: application/json" \
+            -d "{\"quizId\":\"$QUIZ_ID\"}")
+          PIN=$(echo "$GAME" | python3 -c "import json,sys; print(json.load(sys.stdin)['gamePin'])")
+          echo "✅ Production game created: PIN $PIN"
+          curl -s -X DELETE "$BASE/api/quizzes/$QUIZ_ID" > /dev/null
+          echo "✅ Cleanup done"
