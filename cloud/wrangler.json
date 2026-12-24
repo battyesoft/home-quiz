@@ -1,0 +1,51 @@
+{
+  "name": "home-quiz",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QUIZ_GAME",
+        "class_name": "QuizGame"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "QuizGame"
+      ]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "home-quiz-dev",
+      "database_id": "local"
+    }
+  ],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./public",
+    "not_found_handling": "single-page-application"
+  },
+  "env": {
+    "staging": {
+      "name": "home-quiz-staging",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "home-quiz-staging",
+          "database_id": "local"
+        }
+      ]
+    },
+    "production": {
+      "name": "home-quiz"
+    }
+  }
+}
