@@ -2,3 +2,4 @@ node_modules/
 dist/
 .wrangler/
 *.d.ts
+cloud/package-lock.json
