@@ -28,6 +28,10 @@
       "database_id": "local"
     }
   ],
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "single-page-application"
+  },
   "env": {
     "staging": {
       "name": "home-quiz-staging"
