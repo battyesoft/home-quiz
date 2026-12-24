@@ -1,8 +1,10 @@
-name: Deploy Web App to Cloudflare Pages
+name: Deploy Web App to Cloudflare (via Worker static assets)
 
-# Triggered when the web app changes land on main, or manually.
-# Builds the React app pointing at the cloud Worker backend and
-# deploys to Cloudflare Pages.
+# Builds the React app and deploys it as static assets served by the
+# existing cloud Worker.  The result is a single URL for both the API
+# and the web UI: https://home-quiz.battyesoft.workers.dev
+#
+# Triggered when web/** changes land on main, or manually.
 on:
   push:
     branches: [main]
@@ -13,7 +15,7 @@ on:
 
 jobs:
   deploy:
-    name: Build + deploy to Cloudflare Pages
+    name: Build web app + redeploy Worker
     runs-on: ubuntu-latest
     environment: prod
 
@@ -28,7 +30,7 @@ jobs:
         with:
           node-version: '22'
 
-      # ── Build ─────────────────────────────────────────────────────────────
+      # ── Build React app ───────────────────────────────────────────────────
       - name: Install web dependencies
         run: cd web && npm ci
 
@@ -38,11 +40,28 @@ jobs:
           VITE_USE_CLOUD: 'true'
           VITE_CLOUD_SERVER_URL: 'https://home-quiz.battyesoft.workers.dev'
 
-      # ── Deploy to Cloudflare Pages ─────────────────────────────────────────
-      # Creates the Pages project automatically on first run.
-      - name: Deploy to Cloudflare Pages
+      # ── Copy build into Worker's public/ folder ───────────────────────────
+      - name: Copy build output to cloud/public
         run: |
-          npx --yes wrangler@4 pages deploy web/dist \
-            --project-name home-quiz-web \
-            --branch main \
-            --commit-dirty true
+          rm -rf cloud/public/*
+          cp -r web/dist/. cloud/public/
+          echo "Files in cloud/public:"
+          ls cloud/public
+
+      # ── Bootstrap D1 (find existing DB, inject real ID) ──────────────────
+      - name: Get D1 database ID
+        run: |
+          cd cloud
+          DB_ID=$(npx --yes wrangler@4 d1 list --json 2>/dev/null \
+            | jq -r '.[] | select(.name == "home-quiz-dev") | .uuid // .id' \
+            | head -1 || true)
+          if [ -z "$DB_ID" ]; then
+            echo "Warning: D1 database not found — run the backend deploy first"
+          else
+            echo "Found database: $DB_ID"
+            sed -i 's|"database_id": "local"|"database_id": "'"$DB_ID"'"|' wrangler.json
+          fi
+
+      # ── Deploy Worker (now includes static assets) ────────────────────────
+      - name: Deploy Worker with web assets
+        run: cd cloud && npx --yes wrangler@4 deploy
