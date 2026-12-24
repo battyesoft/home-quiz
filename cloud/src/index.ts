@@ -125,7 +125,14 @@ export default {
       if (pathname.startsWith('/api/') || pathname.startsWith('/games/')) {
         return json({ error: 'Not found' }, 404);
       }
-      return env.ASSETS.fetch(request);
+      // Serve index.html for all SPA routes (React Router handles the rest)
+      try {
+        const indexUrl = new URL('/index.html', request.url);
+        return env.ASSETS.fetch(new Request(indexUrl.toString(), request));
+      } catch (assetErr) {
+        console.error('ASSETS fetch error:', assetErr);
+        return json({ error: 'Not found' }, 404);
+      }
     } catch (err) {
       console.error(err);
       return json({ error: 'Internal server error' }, 500);
