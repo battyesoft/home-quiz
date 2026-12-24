@@ -34,13 +34,13 @@ jobs:
         run: |
           cd cloud
 
-          DB_ID=$(npx --yes wrangler@3 d1 list --json 2>/dev/null \
+          DB_ID=$(npx --yes wrangler@4 d1 list --json 2>/dev/null \
             | jq -r '.[] | select(.name == "home-quiz-dev") | .uuid // .id' \
             | head -1 || true)
 
           if [ -z "$DB_ID" ]; then
             echo "Database not found — creating home-quiz-dev..."
-            CREATE_OUT=$(npx --yes wrangler@3 d1 create home-quiz-dev 2>&1) || {
+            CREATE_OUT=$(npx --yes wrangler@4 d1 create home-quiz-dev 2>&1) || {
               echo "Create failed. wrangler output:"
               echo "$CREATE_OUT"
               exit 1
@@ -60,11 +60,11 @@ jobs:
 
       # ── Migrations ───────────────────────────────────────────────────────────
       - name: Run D1 migrations
-        run: cd cloud && npx --yes wrangler@3 d1 migrations apply home-quiz-dev --remote
+        run: cd cloud && npx --yes wrangler@4 d1 migrations apply home-quiz-dev --remote
 
       # ── Deploy ───────────────────────────────────────────────────────────────
       - name: Deploy Worker
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
