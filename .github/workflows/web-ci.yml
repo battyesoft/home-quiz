@@ -34,6 +34,11 @@ jobs:
       - name: Install cloud dependencies
         run: cd cloud && npm install --legacy-peer-deps
 
+      - name: Apply D1 migrations (local)
+        run: cd cloud && npx --yes wrangler@4 d1 migrations apply home-quiz-dev --local --persist-to .wrangler/state
+        env:
+          CLOUDFLARE_API_TOKEN: unused
+
       - name: Start Worker backend
         run: |
           cd cloud
