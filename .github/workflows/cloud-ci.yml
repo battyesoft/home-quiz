@@ -22,7 +22,7 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies
-        run: cd cloud && npm install --ignore-scripts
+        run: cd cloud && npm install --legacy-peer-deps
 
       - name: TypeScript check
         run: cd cloud && npx tsc --noEmit

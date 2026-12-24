@@ -31,15 +31,22 @@ jobs:
       # ── Start the Cloudflare Worker backend ──────────────────────────────
       # wrangler dev --local emulates the Worker, D1 and Durable Objects
       # on-device — no account or internet needed.
+      - name: Install cloud dependencies
+        run: cd cloud && npm install --legacy-peer-deps
+
       - name: Start Worker backend
         run: |
           cd cloud
           npx --yes wrangler@4 dev --local \
             --persist-to .wrangler/state &
-          # Wait until the health endpoint responds
-          for i in $(seq 1 20); do
+          # Wait until the health endpoint responds (fail if it never comes up)
+          for i in $(seq 1 30); do
             curl -sf http://localhost:8787/health && break
-            sleep 1
+            sleep 2
+            if [ "$i" -eq 30 ]; then
+              echo "❌ Worker failed to start after 60s"
+              exit 1
+            fi
           done
         env:
           CLOUDFLARE_API_TOKEN: unused
