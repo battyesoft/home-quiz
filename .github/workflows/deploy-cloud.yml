@@ -53,8 +53,10 @@ jobs:
             echo "Found existing database: $DB_ID"
           fi
 
-          sed -i 's|"database_id": "local"|"database_id": "'"$DB_ID"'"|' wrangler.jsonc
+          sed -i 's|"database_id": "local"|"database_id": "'"$DB_ID"'"|' wrangler.json
           echo "db_id=$DB_ID" >> "$GITHUB_OUTPUT"
+          echo "--- wrangler.json after update ---"
+          cat wrangler.json
 
       # ── Migrations ───────────────────────────────────────────────────────────
       - name: Run D1 migrations
