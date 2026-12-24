@@ -23,6 +23,7 @@ export { QuizGame };
 export interface Env {
   QUIZ_GAME: DurableObjectNamespace;
   DB: D1Database;
+  ASSETS: Fetcher;
 }
 
 export default {
@@ -117,10 +118,14 @@ export default {
 
       // Server info (dev convenience — matches existing backend)
       if (pathname === '/api/server-info') {
-        return json({ lanIp: url.hostname, port: parseInt(url.port || '8787') });
+        return json({ lanIp: url.hostname, port: parseInt(url.port || '443') });
       }
 
-      return json({ error: 'Not found' }, 404);
+      // Not an API or WebSocket route — serve static assets (SPA fallback)
+      if (pathname.startsWith('/api/') || pathname.startsWith('/games/')) {
+        return json({ error: 'Not found' }, 404);
+      }
+      return env.ASSETS.fetch(request);
     } catch (err) {
       console.error(err);
       return json({ error: 'Internal server error' }, 500);
