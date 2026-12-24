@@ -124,17 +124,33 @@ These also run automatically in CI via the `Flutter: integration tests` job.
 
 ## CI — GitHub Actions
 
-Workflows are path-filtered: each only runs when its own component changes.
+All workflows are path-filtered and only run on pushes to `main`. Each one only triggers when files in its own component change.
 
-| Workflow | Triggered by | What it checks |
-|---|---|---|
-| **Cloud CI** | `cloud/**` changes | TypeScript type-check (`tsc --noEmit`) |
-| **Web CI** | `web/**` changes | React build + Playwright e2e (against `wrangler dev --local`) |
-| **Flutter CI** | `flutter_app/**` changes | Unit tests + widget tests + Android emulator integration tests (S1, S2, S4) + Android/web builds |
-| **Deploy Cloud** | Push to main (`cloud/**` or `web/**`) | Deploys to staging → smoke test → deploys to production → smoke test |
-| **Deploy Android** | Flutter CI green on main | Builds signed AAB, uploads to Play Store internal track |
+| Workflow | File | Triggered by | What it does |
+|---|---|---|---|
+| **Cloud CI** | `cloud-ci.yml` | Push to `main` touching `cloud/**` | TypeScript type-check (`tsc --noEmit`) |
+| **Web CI** | `web-ci.yml` | Push to `main` touching `web/**` or `cloud/**` | React build + full Playwright e2e suite (Worker started locally via `wrangler dev`) |
+| **Flutter CI** | `flutter-ci.yml` | Push to `main` touching `flutter_app/**` | Unit tests, widget tests, Android emulator integration tests (S1, S2, S4), Android + web builds |
+| **Deploy Cloud** | `deploy-cloud.yml` | Push to `main` touching `cloud/**` or `web/**` | Deploys to staging → smoke test → deploys to production → smoke test. Gates on Cloud CI + Web CI passing for the same commit. |
+| **Deploy Android** | `deploy-android.yml` | Flutter CI completes on `main` | Builds signed AAB, uploads to Play Store internal testing track |
 
-The deploy gate checks Cloud CI and Web CI for the same commit. A CI that didn't run (no changes in that component) is treated as OK — only a CI that ran and failed blocks the deploy.
+### Deploy Cloud pipeline detail
+
+```
+push to main (cloud/** or web/**)
+  └─ ci-gate        checks Cloud CI + Web CI passed for this SHA
+  └─ deploy-staging builds web app + deploys Worker to staging environment
+  └─ smoke-test-staging  GET /health, GET /api/quizzes, POST+DELETE round-trip
+  └─ deploy-production  builds + deploys to production
+  └─ smoke-test-production  same checks against prod URL
+```
+
+Staging: https://home-quiz-staging.battyesoft.workers.dev  
+Production: https://home-quiz.battyesoft.workers.dev
+
+`workflow_dispatch` is available on Deploy Cloud and Deploy Android for manual runs (skips the CI gate on Deploy Cloud).
+
+CI status: [battyesoft/home-quiz actions](https://github.com/battyesoft/home-quiz/actions)
 
 CI status: [battyesoft/home-quiz actions](https://github.com/battyesoft/home-quiz/actions)
 
