@@ -24,42 +24,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Install dependencies
-        run: cd cloud && npm install --ignore-scripts
+      # No local npm install needed — wrangler-action bundles wrangler,
+      # and we use npx wrangler for the D1 bootstrap steps.
 
       # ── D1 database bootstrap ──────────────────────────────────────────────
       # Creates the database if it doesn't exist, then injects the real UUID
       # into wrangler.jsonc so migrations and deploy both point at the same DB.
       - name: Create or find D1 database
-        id: d1
         run: |
           cd cloud
 
-          # Look for an existing database with our name
-          DB_ID=$(npx wrangler d1 list --json 2>/dev/null \
+          DB_ID=$(npx --yes wrangler@3 d1 list --json 2>/dev/null \
             | jq -r '.[] | select(.name == "home-quiz-dev") | .uuid // .id' \
             | head -1 || true)
 
           if [ -z "$DB_ID" ]; then
             echo "Database not found — creating home-quiz-dev..."
-            CREATE_JSON=$(npx wrangler d1 create home-quiz-dev --json 2>&1)
+            CREATE_JSON=$(npx --yes wrangler@3 d1 create home-quiz-dev --json 2>&1)
             DB_ID=$(echo "$CREATE_JSON" | jq -r '.uuid // .id')
             echo "Created: $DB_ID"
           else
             echo "Found existing database: $DB_ID"
           fi
 
-          # Inject the real UUID into wrangler.jsonc for this run
           sed -i 's|"database_id": "local"|"database_id": "'"$DB_ID"'"|' wrangler.jsonc
           echo "db_id=$DB_ID" >> "$GITHUB_OUTPUT"
 
       # ── Migrations ───────────────────────────────────────────────────────────
       - name: Run D1 migrations
-        run: cd cloud && npx wrangler d1 migrations apply home-quiz-dev --remote
+        run: cd cloud && npx --yes wrangler@3 d1 migrations apply home-quiz-dev --remote
 
       # ── Deploy ───────────────────────────────────────────────────────────────
       - name: Deploy Worker
