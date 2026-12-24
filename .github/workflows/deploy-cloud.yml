@@ -62,6 +62,25 @@ jobs:
       - name: Run D1 migrations
         run: cd cloud && npx --yes wrangler@4 d1 migrations apply home-quiz-dev --remote
 
+      # ── Build web app so static assets are always included ────────────────
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install web dependencies
+        run: cd web && npm ci
+
+      - name: Build web app (cloud mode)
+        run: cd web && npm run build
+        env:
+          VITE_USE_CLOUD: 'true'
+          VITE_CLOUD_SERVER_URL: 'https://home-quiz.battyesoft.workers.dev'
+
+      - name: Copy web build into Worker static assets
+        run: |
+          rm -rf cloud/public/*
+          cp -r web/dist/. cloud/public/
+
       # ── workers.dev subdomain ─────────────────────────────────────────────
       # Register a workers.dev subdomain if the account doesn't have one yet.
       - name: Ensure workers.dev subdomain exists
