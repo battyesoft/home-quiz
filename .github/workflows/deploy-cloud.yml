@@ -289,7 +289,7 @@ jobs:
         run: cd cloud && npx --no-install wrangler d1 migrations apply home-quiz-dev --remote
 
       - name: Deploy Worker to production
-        run: cd cloud && npx --no-install wrangler deploy
+        run: cd cloud && npx --no-install wrangler deploy --env production
 
   # ── 6. Smoke-test production ───────────────────────────────────────────────
   smoke-test-production:
