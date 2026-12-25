@@ -2,6 +2,5 @@ node_modules/
 dist/
 .wrangler/
 *.d.ts
-cloud/package-lock.json
 cloud/public/*
 !cloud/public/.gitkeep
