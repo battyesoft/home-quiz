@@ -10,6 +10,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: read   # the CI gate step reads workflow run results
+
 jobs:
   build-and-deploy:
     name: Build AAB and upload to Play Store (internal)

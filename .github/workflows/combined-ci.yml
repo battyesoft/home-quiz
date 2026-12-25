@@ -12,6 +12,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   # ── Always-runs gate (cheap, ~5s) ────────────────────────────────────────
   # This is the required status check. Detects changed paths and conditionally
@@ -35,7 +38,7 @@ jobs:
           BASE="${{ github.event.pull_request.base.sha }}"
           HEAD="${{ github.event.pull_request.head.sha }}"
           CHANGED=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
-          if echo "$CHANGED" | grep -qE '^(cloud|web)/'; then
+          if echo "$CHANGED" | grep -qE '^(cloud/|web/|\.github/workflows/combined-ci\.yml$)'; then
             echo "Relevant files changed — running full CI"
             echo "run-ci=true" >> "$GITHUB_OUTPUT"
           else
