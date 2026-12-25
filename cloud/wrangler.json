@@ -36,6 +36,14 @@
   "env": {
     "staging": {
       "name": "home-quiz-staging",
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "QUIZ_GAME",
+            "class_name": "QuizGame"
+          }
+        ]
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -45,7 +53,15 @@
       ]
     },
     "production": {
-      "name": "home-quiz"
+      "name": "home-quiz",
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "QUIZ_GAME",
+            "class_name": "QuizGame"
+          }
+        ]
+      }
     }
   }
 }
