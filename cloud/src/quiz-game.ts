@@ -261,9 +261,7 @@ export class QuizGame {
 
     this.send(ws, { type: 'joined', playerId: player.id, gamePin: gameState.pin });
     this.broadcastPlayerList(gameState);
-  }
-
-  private async handleHostInit(
+    this.logEvent('info', 'player_joined', gameState.pin, { playerName });
     ws: WebSocket, sessionId: string, msg: Record<string, unknown>
   ): Promise<void> {
     const quizId = msg.quizId as string;
@@ -333,6 +331,8 @@ export class QuizGame {
 
     await this.saveGameState(gameState);
     await this.emitQuestion(gameState);
+    this.logEvent('info', 'game_started', gameState.pin,
+      { quizId, questions: this.questions.length });
   }
 
   private async handleAnswer(
@@ -630,4 +630,19 @@ export class QuizGame {
   }
 
   // ── Utility ──────────────────────────────────────────────────────────────────
+
+  /** Fire-and-forget event to D1 for remote log tracing by game PIN. */
+  private logEvent(
+    level: 'info' | 'warn' | 'error',
+    event: string,
+    pin: string,
+    data?: Record<string, unknown>
+  ): void {
+    const id = crypto.randomUUID();
+    this.env.DB.prepare(
+      `INSERT INTO app_events (id, source, level, event, game_pin, data)
+       VALUES (?, 'worker', ?, ?, ?, ?)`
+    ).bind(id, level, event, pin, data ? JSON.stringify(data) : null)
+      .run().catch(() => { /* non-fatal */ });
+  }
 }

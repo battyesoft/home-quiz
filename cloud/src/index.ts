@@ -116,6 +116,43 @@ export default {
         return handleGetGame(request, env, json, gameMatch[1]);
       }
 
+      // ── App event logging ───────────────────────────────────────────────
+      if (pathname === '/api/events') {
+        if (method === 'POST') {
+          const body = await request.json<{
+            source?: string; level?: string; event?: string;
+            gamePin?: string; playerName?: string; data?: unknown;
+          }>();
+          const id = crypto.randomUUID();
+          await env.DB.prepare(
+            `INSERT INTO app_events (id, source, level, event, game_pin, player_name, data)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          ).bind(
+            id,
+            body.source ?? 'unknown',
+            body.level ?? 'info',
+            body.event ?? 'unknown',
+            body.gamePin ?? null,
+            body.playerName ?? null,
+            body.data ? JSON.stringify(body.data) : null,
+          ).run();
+          return json({ ok: true, id });
+        }
+        if (method === 'GET') {
+          const level  = url.searchParams.get('level');
+          const limit  = Math.min(parseInt(url.searchParams.get('limit') ?? '100'), 500);
+          const source = url.searchParams.get('source');
+          let q = `SELECT * FROM app_events`;
+          const where: string[] = [];
+          if (level)  where.push(`level = '${level.replace(/'/g, '')}'`);
+          if (source) where.push(`source = '${source.replace(/'/g, '')}'`);
+          if (where.length) q += ` WHERE ${where.join(' AND ')}`;
+          q += ` ORDER BY ts DESC LIMIT ${limit}`;
+          const rows = await env.DB.prepare(q).all();
+          return json(rows.results);
+        }
+      }
+
       // Server info (dev convenience — matches existing backend)
       if (pathname === '/api/server-info') {
         return json({ lanIp: url.hostname, port: parseInt(url.port || '443') });
