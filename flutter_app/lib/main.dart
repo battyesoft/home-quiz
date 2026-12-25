@@ -2,53 +2,58 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'providers/game_provider.dart';
 import 'screens/home_screen.dart';
 import 'theme/kahoot_theme.dart';
 import 'logger.dart';
 
-void main() {
-  // Catch ALL uncaught Dart errors (async + sync, not just Flutter framework)
-  runZonedGuarded(() async {
-    WidgetsFlutterBinding.ensureInitialized();
+const String _sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
-    // Catch Flutter framework errors (widget build, rendering)
-    FlutterError.onError = (details) {
-      FlutterError.presentError(details);
+void main() async {
+  if (_sentryDsn.isNotEmpty) {
+    await SentryFlutter.init(
+      (options) {
+        options.dsn = _sentryDsn;
+        options.tracesSampleRate = 0.2;
+        options.environment = kReleaseMode ? 'production' : 'debug';
+      },
+      appRunner: _runApp,
+    );
+  } else {
+    // No DSN configured — fall back to our basic error wiring
+    _runApp();
+  }
+}
+
+void _runApp() {
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    if (_sentryDsn.isEmpty) {
       AppLogger.error(
         'flutter_error',
         details.exceptionAsString(),
         data: {'stack': details.stack?.toString().split('\n').take(8).join('\n')},
       );
-    };
+    }
+  };
 
-    // Catch platform dispatcher errors (Dart VM unhandled exceptions)
-    PlatformDispatcher.instance.onError = (error, stack) {
-      AppLogger.error(
-        'dart_error',
-        error,
-        data: {'stack': stack.toString().split('\n').take(8).join('\n')},
-      );
-      return false; // Let default handler run too
-    };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    if (_sentryDsn.isEmpty) {
+      AppLogger.error('dart_error', error,
+          data: {'stack': stack.toString().split('\n').take(8).join('\n')});
+    }
+    return false;
+  };
 
-    // Flush any events that were queued during a previous crash
-    unawaited(AppLogger.flushPending());
+  unawaited(AppLogger.flushPending());
 
-    runApp(
-      ChangeNotifierProvider(
-        create: (_) => GameProvider(),
-        child: const HomeQuizApp(),
-      ),
-    );
-  }, (error, stack) {
-    // Zone-level catch for anything that escapes the above
-    AppLogger.error(
-      'zone_error',
-      error,
-      data: {'stack': stack.toString().split('\n').take(8).join('\n')},
-    );
-  });
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => GameProvider(),
+      child: const HomeQuizApp(),
+    ),
+  );
 }
 
 class HomeQuizApp extends StatelessWidget {
