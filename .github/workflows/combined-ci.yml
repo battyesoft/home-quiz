@@ -1,7 +1,7 @@
 name: Web and Cloud CI
 
-# Runs when cloud or web code changes on main, and on every PR targeting main.
-# Both checks run in parallel; the deploy pipeline triggers once this workflow completes on main.
+# On push to main: only runs when cloud/** or web/** changes (guards the deploy trigger).
+# On PRs: always runs a cheap gate job; expensive jobs only run when relevant files changed.
 on:
   push:
     branches: [main]
@@ -11,15 +11,43 @@ on:
       - '.github/workflows/combined-ci.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'cloud/**'
-      - 'web/**'
-      - '.github/workflows/combined-ci.yml'
 
 jobs:
+  # ── Always-runs gate (cheap, ~5s) ────────────────────────────────────────
+  # This is the required status check. Detects changed paths and conditionally
+  # runs the expensive jobs. Docs-only PRs cost ~5s total.
+  gate:
+    name: Web and Cloud CI gate
+    runs-on: ubuntu-latest
+    outputs:
+      run-ci: ${{ steps.check.outputs.run-ci }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check for relevant file changes
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "run-ci=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          CHANGED=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
+          if echo "$CHANGED" | grep -qE '^(cloud|web)/'; then
+            echo "Relevant files changed — running full CI"
+            echo "run-ci=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No cloud/** or web/** changes — skipping expensive CI"
+            echo "run-ci=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # ── TypeScript type-check ─────────────────────────────────────────────────
   typecheck:
     name: TypeScript check
+    needs: gate
+    if: needs.gate.outputs.run-ci == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -41,6 +69,8 @@ jobs:
   # ── Web lint + security ───────────────────────────────────────────────────
   lint:
     name: Web lint + audit
+    needs: gate
+    if: needs.gate.outputs.run-ci == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -62,8 +92,9 @@ jobs:
   # ── Web build + Playwright e2e ────────────────────────────────────────────
   playwright:
     name: Web build + Playwright
+    needs: gate
+    if: needs.gate.outputs.run-ci == 'true'
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
