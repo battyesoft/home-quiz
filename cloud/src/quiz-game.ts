@@ -274,16 +274,27 @@ export class QuizGame {
     }
     let gameState = await this.loadGameState();
     if (!gameState) {
-      // First host connection — create the waiting game state
+      // First connection — create the waiting game state
       const pin = this.state.id.name ?? 'UNKNOWN';
       gameState = {
-        pin,
-        quizId,
-        state: 'waiting',
-        currentQuestionIndex: 0,
-        questionStartTime: 0,
-        showingLeaderboard: false,
-        hostSessionId: sessionId,
+        pin, quizId, state: 'waiting',
+        currentQuestionIndex: 0, questionStartTime: 0,
+        showingLeaderboard: false, hostSessionId: sessionId,
+        questionOrder: [],
+      };
+      await this.saveGameState(gameState);
+    } else if (gameState.state === 'ended') {
+      // PIN was reused — reset to a fresh waiting state for the new session
+      this.players.clear();
+      this.sessionToPlayerId.clear();
+      this.answers.clear();
+      this.questions = [];
+      await this.state.storage.delete('players');
+      await this.state.storage.deleteAlarm();
+      gameState = {
+        pin: gameState.pin, quizId, state: 'waiting',
+        currentQuestionIndex: 0, questionStartTime: 0,
+        showingLeaderboard: false, hostSessionId: sessionId,
         questionOrder: [],
       };
       await this.saveGameState(gameState);
