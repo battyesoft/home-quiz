@@ -81,6 +81,29 @@ export class QuizGame {
   // ── Entry point ─────────────────────────────────────────────────────────────
 
   async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+
+    // State-read endpoint: used by handleGetGame so the host can reconnect.
+    if (request.method === 'GET' && url.pathname === '/state') {
+      const gameState = await this.loadGameState();
+      if (!gameState) {
+        return new Response(JSON.stringify({ error: 'Game not found' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const stored = await this.state.storage.get<Record<string, Player>>('players');
+      const players = stored ? Object.values(stored) : [];
+      return new Response(JSON.stringify({
+        state: gameState.state,
+        pin:   gameState.pin,
+        players: players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar })),
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     const upgradeHeader = request.headers.get('Upgrade');
     if (!upgradeHeader || upgradeHeader !== 'websocket') {
       return new Response('Expected WebSocket upgrade', { status: 426 });
@@ -107,6 +130,9 @@ export class QuizGame {
     const sessionId = this.state.getTags(ws)[0];
     if (!sessionId) return; // should never happen
     this.sockets.set(sessionId, ws);
+
+    // Restore in-memory state that may have been cleared by DO hibernation.
+    await this.restoreInMemoryState();
 
     const type = msg.type as string;
 
@@ -146,6 +172,9 @@ export class QuizGame {
     const gameState = await this.loadGameState();
     if (gameState?.state === 'active' && gameState.hostSessionId !== sessionId) {
       this.broadcastToHost(gameState, { type: 'player_disconnected', playerName: player.name });
+    } else if (gameState?.state === 'waiting') {
+      // Broadcast updated player list to the host so the lobby count is correct
+      this.broadcastPlayerList(gameState);
     }
   }
 
@@ -157,6 +186,9 @@ export class QuizGame {
   // ── Alarm (question timer) ───────────────────────────────────────────────────
 
   async alarm(): Promise<void> {
+    // Restore in-memory state that may have been cleared by DO hibernation.
+    await this.restoreInMemoryState();
+
     const gameState = await this.loadGameState();
     if (!gameState || gameState.state !== 'active' || gameState.showingLeaderboard) return;
 
@@ -355,15 +387,6 @@ export class QuizGame {
       optionIndex,
       correct: isCorrect,
     });
-
-    // Auto-advance if all connected players have answered
-    const connectedPlayers = [...this.players.values()]
-      .filter(p => p.socketSessionId !== null);
-    const allAnswered = connectedPlayers.every(p => this.answers.has(p.id));
-    if (allAnswered && connectedPlayers.length > 0) {
-      await this.state.storage.deleteAlarm();
-      await this.endQuestion(gameState);
-    }
   }
 
   private async handleNext(ws: WebSocket, sessionId: string): Promise<void> {
@@ -486,9 +509,9 @@ export class QuizGame {
 
   private broadcastToHost(gameState: GameState, data: unknown): void {
     if (!gameState.hostSessionId) return;
-    const ws = this.sockets.get(gameState.hostSessionId);
-    if (ws) {
-      try { ws.send(JSON.stringify(data)); } catch { /* ignore */ }
+    // getWebSockets(tag) works across hibernation; this.sockets is in-memory only
+    for (const ws of this.state.getWebSockets(gameState.hostSessionId)) {
+      try { ws.send(JSON.stringify(data)); } catch { /* ignore closed */ }
     }
   }
 
@@ -510,6 +533,31 @@ export class QuizGame {
   }
 
   // ── Persistence helpers ──────────────────────────────────────────────────────
+
+  /**
+   * Rebuild in-memory maps from durable storage after a DO hibernation cycle.
+   * Called at the top of webSocketMessage and alarm so every handler sees a
+   * consistent view of players, sessionToPlayerId and questions.
+   */
+  private async restoreInMemoryState(): Promise<void> {
+    if (this.players.size === 0) {
+      const stored = await this.state.storage.get<Record<string, Player>>('players');
+      if (stored) {
+        for (const [id, p] of Object.entries(stored)) {
+          this.players.set(id, p);
+          if (p.socketSessionId) {
+            this.sessionToPlayerId.set(p.socketSessionId, id);
+          }
+        }
+      }
+    }
+    if (this.questions.length === 0) {
+      const gameState = await this.state.storage.get<GameState>('gameState');
+      if (gameState?.state === 'active' && gameState.quizId) {
+        await this.loadQuestions(gameState.quizId);
+      }
+    }
+  }
 
   private async loadGameState(): Promise<GameState | null> {
     return (await this.state.storage.get<GameState>('gameState')) ?? null;
@@ -533,7 +581,7 @@ export class QuizGame {
          FROM questions q
          JOIN options o ON o.question_id = q.id
         WHERE q.quiz_id = ?
-        ORDER BY q.order_index ASC, q.id ASC, o.id ASC`
+        ORDER BY q.order_index ASC, q.id ASC, o.rowid ASC`
     ).bind(quizId).all<{
       id: string; text: string; image_url: string; video_url: string;
       music_url: string; music_start_time: number; time_limit: number;

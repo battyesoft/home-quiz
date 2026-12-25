@@ -95,6 +95,7 @@ export default function HostGame() {
   const baseUrl = window.location.origin
   const [showPinOverlay, setShowPinOverlay] = useState(false)
   const timerRef = useRef(null)
+  const leaderboardTimerRef = useRef(null)
 
   // Always use cloud WebSocket
   const socket = useCloudSocket(gamePin)
@@ -134,6 +135,11 @@ export default function HostGame() {
           if (r.ok) {
             const data = await r.json()
             if (data.state === 'waiting' || data.state === 'active') {
+              // Pre-populate the player list from the REST response so the
+              // lobby shows immediately without waiting for lobby_ready.
+              if (data.players?.length > 0) {
+                setPlayers(data.players.map(p => p.name ?? p))
+              }
               setGamePin(storedPin)
               socket.emit('host_join', { gamePin: storedPin, quizId })
               return
@@ -187,6 +193,7 @@ export default function HostGame() {
       }
     }
     const onQuestion = (data) => {
+      clearTimeout(leaderboardTimerRef.current)  // cancel any pending leaderboard transition
       setPhase('question')
       setCurrentQuestion(data)
       setAnswerCount(0)
@@ -215,13 +222,18 @@ export default function HostGame() {
     }
     const onLeaderboard = ({ leaderboard: lb, questionIndex }) => {
       clearInterval(timerRef.current)
+      clearTimeout(leaderboardTimerRef.current)
+      // Reveal the correct answer immediately so the host sees ✓ before the scores screen
+      setQuestionEnded(true)
       if (questionIndex != null) setCompletedQuestions(prev => new Set([...prev, questionIndex]))
       const combined = [...(lb || []), ...fakePlayers.current].sort((a, b) => b.score - a.score)
       setLeaderboard(combined)
-      setPhase('leaderboard')
+      // Brief pause (1.5 s) so the host can see the revealed answer before the leaderboard
+      leaderboardTimerRef.current = setTimeout(() => setPhase('leaderboard'), 1500)
     }
     const onGameEnded = ({ leaderboard: lb }) => {
       clearInterval(timerRef.current)
+      clearTimeout(leaderboardTimerRef.current)
       // Mark all questions complete on game end
       setCompletedQuestions(prev => {
         const all = new Set(prev)
@@ -235,7 +247,12 @@ export default function HostGame() {
       sessionStorage.removeItem(`homeQuizGamePin_${quizId}`)
     }
 
+    const onLobbyReady = ({ players: pl }) => {
+      if (pl) setPlayers(pl.map(p => p.name ?? p))
+    }
+
     socket.on('connect',            onConnect)
+    socket.on('lobby_ready',        onLobbyReady)
     socket.on('player_joined',      onPlayerJoined)
     socket.on('question',           onQuestion)
     socket.on('answer_count',       onAnswerCount)
@@ -246,6 +263,7 @@ export default function HostGame() {
 
     return () => {
       socket.off('connect',            onConnect)
+      socket.off('lobby_ready',        onLobbyReady)
       socket.off('player_joined',      onPlayerJoined)
       socket.off('question',           onQuestion)
       socket.off('answer_count',       onAnswerCount)
@@ -254,6 +272,7 @@ export default function HostGame() {
       socket.off('leaderboard',        onLeaderboard)
       socket.off('game_ended',         onGameEnded)
       clearInterval(timerRef.current)
+      clearTimeout(leaderboardTimerRef.current)
     }
   }, [gamePin])
 
