@@ -90,11 +90,26 @@ class _WaitingScreenState extends State<WaitingScreen>
           child: Scaffold(
           body: BubbleBackground(
             child: SafeArea(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: 4,
+                    left: 4,
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back, color: KahootColors.textDark),
+                      tooltip: 'Leave lobby',
+                      onPressed: () {
+                        _isPopping = true;
+                        _provider.disconnect();
+                        Navigator.pop(context);
+                      },
+                    ),
+                  ),
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       // PIN card
                       Container(
@@ -189,9 +204,11 @@ class _WaitingScreenState extends State<WaitingScreen>
                     ],
                   ),
                 ),
-              ),
-            ),
-          ),
+              ),   // Center
+                ],
+              ),   // Stack
+            ),     // SafeArea
+          ),       // BubbleBackground
         ),
       );
       },
