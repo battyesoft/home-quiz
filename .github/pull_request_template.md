@@ -1,6 +1,6 @@
 ## What does this PR do?
 
-<!-- One sentence describing the change. -->
+<!-- One or two sentences. Link the issue: "Closes #123". -->
 
 ## Type of change
 
@@ -11,25 +11,21 @@
 
 ## Tests
 
-- [ ] I added or updated tests for this change (see below for which type to use)
-- [ ] All existing tests still pass locally (`npm test`, `flutter test`, `npx playwright test`)
+- [ ] I added or updated a test for this change, or explained below why none is needed
 - [ ] CI is green
 
-### Which test type to add
+| What changed | Where the test goes | Run locally |
+|---|---|---|
+| Worker or game logic (`cloud/`) | Playwright flow in `web/tests/` (no server unit tests yet, see #25) | `cd web && npx playwright test` with the Worker running |
+| Web page or flow (`web/`) | `web/tests/*.spec.js` | `cd web && npx playwright test` |
+| Android app (`flutter_app/`) | `flutter_app/test/` | `cd flutter_app && flutter test` |
 
-| What changed | Test to add |
-|---|---|
-| Backend scoring / game logic | `backend/tests/game.test.js` — Jest unit test |
-| Backend REST endpoint | `backend/tests/api.test.js` — Supertest integration test |
-| Backend socket event | `backend/tests/socket.test.js` — socket integration test |
-| Web UI page or flow | `web/tests/*.spec.js` — Playwright e2e test |
-| Flutter screen / widget | `flutter_app/test/widgets/*.dart` — widget test with mocked socket |
-| Flutter game state | `flutter_app/test/providers/game_provider_test.dart` — provider test |
+## Documentation
 
-If none of the above applies (e.g. a docs change or CSS tweak), explain why no test is needed.
+- [ ] Setup, behaviour or architecture changed, and README, CONTRIBUTING or `docs/` changed with it
+- [ ] No documentation change needed
 
 ## Checklist
 
-- [ ] `git commit --no-verify` used (Jira hook not applicable on this repo)
-- [ ] Image uploads use the `media` field name
-- [ ] No hardcoded server URLs (use `kServerUrl` in Flutter, vite proxy in web dev)
+- [ ] No hardcoded server URLs (use `kServerUrl` in Flutter, the Vite proxy in web dev)
+- [ ] Schema changes come with a new file in `cloud/migrations/`
