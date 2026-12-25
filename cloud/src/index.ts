@@ -17,6 +17,7 @@
 import { QuizGame } from './quiz-game';
 import { handleQuizzes, handleQuizById, handleAddQuestion } from './routes/quizzes';
 import { handleCreateGame, handleGetGame } from './routes/games';
+import * as Sentry from '@sentry/cloudflare';
 
 export { QuizGame };
 
@@ -24,9 +25,10 @@ export interface Env {
   QUIZ_GAME: DurableObjectNamespace;
   DB: D1Database;
   ASSETS: Fetcher;
+  SENTRY_DSN?: string;
 }
 
-export default {
+const workerHandler = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
@@ -169,3 +171,11 @@ export default {
     }
   },
 };
+
+export default Sentry.withSentry(
+  (env: Env) => ({
+    dsn: env.SENTRY_DSN ?? '',
+    tracesSampleRate: 0.1,
+  }),
+  workerHandler
+);

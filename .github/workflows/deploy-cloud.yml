@@ -115,6 +115,7 @@ jobs:
         run: cd web && npm run build
         env:
           VITE_CLOUD_SERVER_URL: 'https://home-quiz-staging.battyesoft.workers.dev'
+          VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN_WEB }}
 
       - name: Copy web build into Worker static assets
         run: |
@@ -253,6 +254,7 @@ jobs:
         run: cd web && npm run build
         env:
           VITE_CLOUD_SERVER_URL: 'https://home-quiz.battyesoft.workers.dev'
+          VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN_WEB }}
 
       - name: Copy web build into Worker static assets
         run: |
