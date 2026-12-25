@@ -167,6 +167,9 @@ jobs:
             echo "Subdomain: $CURRENT.workers.dev"
           fi
 
+      - name: Install cloud dependencies
+        run: cd cloud && npm install --legacy-peer-deps
+
       - name: Deploy Worker to staging
         run: cd cloud && npx --yes wrangler@4 deploy --env staging
 
@@ -278,6 +281,9 @@ jobs:
 
       - name: Run production D1 migrations
         run: cd cloud && npx --yes wrangler@4 d1 migrations apply home-quiz-dev --remote
+
+      - name: Install cloud dependencies
+        run: cd cloud && npm install --legacy-peer-deps
 
       - name: Deploy Worker to production
         run: cd cloud && npx --yes wrangler@4 deploy
