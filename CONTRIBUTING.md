@@ -24,10 +24,10 @@ If you add or change behaviour, add or update a test. CI enforces this.
 # Cloud Worker + Playwright (requires Node 22+)
 cd cloud && npm install && npx wrangler@4 d1 migrations apply home-quiz-dev --local
 npx wrangler@4 dev --local --persist-to .wrangler/state &
-cd web && npm ci && npx playwright test
+cd ../web && npm ci && npx playwright test
 
 # Flutter
-cd flutter_app && flutter test
+cd ../flutter_app && flutter test
 ```
 
 ---
