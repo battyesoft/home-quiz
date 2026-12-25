@@ -204,7 +204,22 @@ jobs:
           curl -s -X DELETE "$BASE/api/quizzes/$QUIZ_ID" > /dev/null
           echo "✅ Cleanup done"
 
-  # ── 5. Deploy to production ───────────────────────────────────────────────
+      - name: WebSocket upgrade check
+        run: |
+          echo "Testing WebSocket upgrade (Durable Objects binding)..."
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --http1.1 \
+            -H "Upgrade: websocket" -H "Connection: Upgrade" \
+            -H "Sec-WebSocket-Version: 13" \
+            -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+            "$BASE/games/999999/ws")
+          if [ "$STATUS" = "101" ]; then
+            echo "✅ WebSocket upgrade: 101 Switching Protocols"
+          elif [ "$STATUS" = "500" ]; then
+            echo "❌ WebSocket upgrade returned 500 — likely missing Durable Objects binding in env config"
+            exit 1
+          else
+            echo "ℹ️  WebSocket returned $STATUS (game not found is OK — binding works)"
+          fi ───────────────────────────────────────────────
   deploy-production:
     name: Deploy to production
     needs: smoke-test-staging
@@ -295,3 +310,17 @@ jobs:
           echo "✅ Production game created: PIN $PIN"
           curl -s -X DELETE "$BASE/api/quizzes/$QUIZ_ID" > /dev/null
           echo "✅ Cleanup done"
+
+      - name: WebSocket upgrade check
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --http1.1 \
+            -H "Upgrade: websocket" -H "Connection: Upgrade" \
+            -H "Sec-WebSocket-Version: 13" \
+            -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+            "$BASE/games/999999/ws")
+          if [ "$STATUS" = "500" ]; then
+            echo "❌ WebSocket upgrade returned 500 — likely missing Durable Objects binding in env config"
+            exit 1
+          else
+            echo "✅ WebSocket upgrade: $STATUS (binding works)"
+          fi
