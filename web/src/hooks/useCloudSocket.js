@@ -154,7 +154,7 @@ export function useCloudSocket(initPin = null, { serverUrl = DEFAULT_SERVER } = 
 
           // Host starts the game; quizId is required by the DO
           case 'host_start_game':
-            sendOrQueue({ type: 'host_start', quizId: data.quizId })
+            sendOrQueue({ type: 'host_start', quizId: data.quizId, shuffle: !!data.shuffle })
             break
 
           // Player submits an answer
