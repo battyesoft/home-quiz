@@ -53,11 +53,6 @@ const workerHandler = {
     }
 
     try {
-      // ── Sentry test (temporary — remove after verification) ───────────────
-      if (pathname === '/sentry-test-error') {
-        throw new Error(`Sentry test error ${Date.now()}`);
-      }
-
       // ── Health ──────────────────────────────────────────────────────────────
       if (pathname === '/health') {
         return json({ status: 'ok' });

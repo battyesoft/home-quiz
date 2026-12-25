@@ -158,6 +158,11 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
           playerName: playerName,
           data: {'message': message},
         );
+        Sentry.captureMessage(
+          'Flutter server error: $message',
+          level: SentryLevel.error,
+          hint: Hint.withMap({'gamePin': gamePin, 'player': playerName}),
+        );
         phase = 'home';
         _cleanup();
         _notifyIfAlive();
