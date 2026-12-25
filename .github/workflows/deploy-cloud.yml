@@ -1,24 +1,19 @@
 name: Deploy Cloud Platform (Staging → Production)
 
-# Triggered on push to main when cloud/** or web/** files change.
-# Workflow:
-#   1. Gate: verify every CI that ran on this commit passed
-#   2. Build web app
-#   3. Deploy to staging (home-quiz-staging.battyesoft.workers.dev)
-#   4. Smoke-test staging — if any test fails, production is NOT deployed
-#   5. Deploy to production (home-quiz.battyesoft.workers.dev)
+# Triggered after Cloud + Web CI passes on main.
+# workflow_dispatch is available for manual / hotfix deploys (skips CI gate).
 #
-# workflow_dispatch skips the CI gate (manual hotfix / forced deploy).
-# Only deploys the components that changed:
-#   - cloud/** triggers re-deploy of the Worker
-#   - web/**   triggers re-build of the web app + re-deploy
+# Pipeline:
+#   1. Gate: verify CI conclusion (always success when triggered by workflow_run)
+#   2. Build web app + deploy Worker to staging
+#   3. Smoke-test staging — full Playwright regression against real staging URL
+#   4. Deploy to production
+#   5. Smoke-test production
 on:
-  push:
+  workflow_run:
+    workflows: ["Cloud + Web CI"]
+    types: [completed]
     branches: [main]
-    paths:
-      - 'cloud/**'
-      - 'web/**'
-      - '.github/workflows/deploy-cloud.yml'
   workflow_dispatch:
 
 jobs:
@@ -27,65 +22,16 @@ jobs:
     name: Verify CI passed
     runs-on: ubuntu-latest
 
-    env:
-      GH_TOKEN: ${{ github.token }}
-
     steps:
-      - name: Check all relevant CI workflows passed
+      - name: Check CI conclusion
         if: github.event_name != 'workflow_dispatch'
         run: |
-          SHA="${{ github.sha }}"
-          REPO="${{ github.repository }}"
-          ALL_PASS=true
-
-          # Determine which paths changed in this commit
-          CHANGED=$(gh api "repos/$REPO/commits/$SHA" \
-            --jq '[.files[].filename] | join("\n")')
-
-          CLOUD_CHANGED=$(echo "$CHANGED" | grep -c "^cloud/" || true)
-          WEB_CHANGED=$(echo "$CHANGED"   | grep -c "^web/"   || true)
-
-          echo "cloud/** changed: $CLOUD_CHANGED file(s)"
-          echo "web/**   changed: $WEB_CHANGED file(s)"
-
-          declare -A COMPONENT_MAP
-          COMPONENT_MAP["Cloud CI"]=$CLOUD_CHANGED
-          COMPONENT_MAP["Web CI"]=$WEB_CHANGED
-
-          for WORKFLOW_NAME in "Cloud CI" "Web CI"; do
-            CHANGED_FLAG="${COMPONENT_MAP[$WORKFLOW_NAME]}"
-            if [ "$CHANGED_FLAG" = "0" ]; then
-              echo "⏭  $WORKFLOW_NAME: not triggered (component unchanged)"
-              continue
-            fi
-
-            WF_ID=$(gh api "repos/$REPO/actions/workflows" \
-              --jq ".workflows[] | select(.name == \"$WORKFLOW_NAME\") | .id")
-            if [ -z "$WF_ID" ]; then
-              echo "⚠ Workflow '$WORKFLOW_NAME' not found — skipping"
-              continue
-            fi
-            RUN=$(gh api \
-              "repos/$REPO/actions/workflows/$WF_ID/runs?head_sha=$SHA&per_page=1" \
-              --jq '.workflow_runs[0] // empty')
-            if [ -z "$RUN" ]; then
-              echo "⏭  $WORKFLOW_NAME: not triggered (component unchanged)"
-              continue
-            fi
-            RUN_STATUS=$(echo "$RUN" | jq -r '.status')
-            RUN_CONCLUSION=$(echo "$RUN" | jq -r '.conclusion // "pending"')
-            if [ "$RUN_STATUS" != "completed" ]; then
-              echo "❌ $WORKFLOW_NAME: still $RUN_STATUS — blocking deploy (wait for CI to finish)"
-              ALL_PASS=false
-            elif [ "$RUN_CONCLUSION" = "success" ]; then
-              echo "✅ $WORKFLOW_NAME: success"
-            else
-              echo "❌ $WORKFLOW_NAME: $RUN_CONCLUSION — blocking deploy"
-              ALL_PASS=false
-            fi
-          done
-
-          if [ "$ALL_PASS" = "false" ]; then exit 1; fi
+          CONCLUSION="${{ github.event.workflow_run.conclusion }}"
+          if [ "$CONCLUSION" != "success" ]; then
+            echo "❌ Cloud + Web CI conclusion: $CONCLUSION — blocking deploy"
+            exit 1
+          fi
+          echo "✅ Cloud + Web CI passed — proceeding to deploy"
 
   # ── 2+3. Build web + deploy to staging ────────────────────────────────────
   deploy-staging:
@@ -102,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -269,7 +215,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
