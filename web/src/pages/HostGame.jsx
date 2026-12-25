@@ -341,6 +341,14 @@ export default function HostGame() {
 
   if (phase === 'lobby') return (
     <div className="page" style={{ textAlign: 'center' }}>
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: '0.5rem' }}>
+        <button
+          onClick={() => navigate('/')}
+          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#aaa', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.3rem', padding: '0.25rem 0' }}
+        >
+          ← Back
+        </button>
+      </div>
       <h1 className="page-title">
         Game Lobby
       </h1>
