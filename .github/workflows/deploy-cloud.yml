@@ -173,7 +173,7 @@ jobs:
       - name: Deploy Worker to staging
         run: cd cloud && npx --yes wrangler@4 deploy --env staging
 
-  # ── 4. Smoke-test staging ────────────────────────────────────────────────
+  # ── 4. Smoke-test staging + full Playwright regression ───────────────────
   smoke-test-staging:
     name: Smoke test staging
     needs: deploy-staging
@@ -230,8 +230,33 @@ jobs:
             exit 1
           else
             echo "ℹ️  WebSocket returned $STATUS (game not found is OK — binding works)"
-          fi ───────────────────────────────────────────────
-  deploy-production:
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install web dependencies
+        run: cd web && npm ci
+
+      - name: Install Playwright browsers
+        run: cd web && npx playwright install chromium --with-deps
+
+      - name: Run Playwright regression against staging
+        run: cd web && npx playwright test --reporter=line --workers=1 --retries=1
+        env:
+          PLAYWRIGHT_BASE_URL: https://home-quiz-staging.battyesoft.workers.dev
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: staging-playwright-report
+          path: web/playwright-report/
+          retention-days: 7
+
+  # ── 5. Deploy to production
     name: Deploy to production
     needs: smoke-test-staging
     runs-on: ubuntu-latest
