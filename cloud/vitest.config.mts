@@ -7,4 +7,12 @@ export default defineConfig({
       wrangler: { configPath: './wrangler.json' },
     }),
   ],
+  test: {
+    coverage: {
+      provider: 'istanbul', // the Workers runtime does not support v8 coverage
+      reporter: ['text-summary', 'lcov'],
+      include: ['src/**/*.ts'], // list untested files too
+      exclude: ['src/**/*.test.ts'],
+    },
+  },
 });
