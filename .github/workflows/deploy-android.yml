@@ -128,7 +128,8 @@ jobs:
         run: |
           flutter build appbundle --release \
             --build-number=${{ github.run_number }} \
-            --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }}
+            --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }} \
+            --dart-define=SENTRY_ENV=staging
         working-directory: flutter_app
 
       # ── Upload AAB as artifact ────────────────────────────────────────────

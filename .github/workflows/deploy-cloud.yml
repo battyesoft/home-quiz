@@ -116,6 +116,7 @@ jobs:
         env:
           VITE_CLOUD_SERVER_URL: 'https://home-quiz-staging.battyesoft.workers.dev'
           VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN_WEB }}
+          VITE_SENTRY_ENV: staging
 
       - name: Copy web build into Worker static assets
         run: |
@@ -283,6 +284,7 @@ jobs:
         env:
           VITE_CLOUD_SERVER_URL: 'https://home-quiz.battyesoft.workers.dev'
           VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN_WEB }}
+          VITE_SENTRY_ENV: production
 
       - name: Copy web build into Worker static assets
         run: |

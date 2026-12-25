@@ -9,6 +9,7 @@ import 'theme/kahoot_theme.dart';
 import 'logger.dart';
 
 const String _sentryDsn = String.fromEnvironment('SENTRY_DSN');
+const String _sentryEnv = String.fromEnvironment('SENTRY_ENV', defaultValue: 'debug');
 
 void main() async {
   if (_sentryDsn.isNotEmpty) {
@@ -16,7 +17,7 @@ void main() async {
       (options) {
         options.dsn = _sentryDsn;
         options.tracesSampleRate = 0.2;
-        options.environment = kReleaseMode ? 'production' : 'debug';
+        options.environment = _sentryEnv;
       },
       appRunner: _runApp,
     );
