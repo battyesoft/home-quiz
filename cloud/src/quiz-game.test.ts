@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { applyD1Migrations, runInDurableObject } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { handleAddQuestion, handleDeleteQuestion } from './routes/quizzes';
 
 // ── Schema setup ─────────────────────────────────────────────────────────────
 // applyD1Migrations executes each query individually (via db.batch), which
@@ -61,6 +62,46 @@ async function seedQuiz(): Promise<{ quizId: string }> {
       .bind(crypto.randomUUID(), questionId, 'Four', 0),
   ]);
   return { quizId };
+}
+
+/**
+ * Seed a quiz with N questions, each with 2 options (index 1 is correct).
+ * Used for shuffle tests that need at least 2 questions.
+ */
+async function seedQuizN(n: number): Promise<{ quizId: string; questionIds: string[] }> {
+  const quizId = crypto.randomUUID();
+  const questionIds: string[] = [];
+  const stmts = [
+    env.DB.prepare('INSERT INTO quizzes (id, title) VALUES (?, ?)').bind(quizId, `${n}-Q Quiz`),
+  ];
+  for (let i = 0; i < n; i++) {
+    const qId = crypto.randomUUID();
+    questionIds.push(qId);
+    stmts.push(
+      env.DB.prepare(
+        'INSERT INTO questions (id, quiz_id, text, time_limit, order_index) VALUES (?, ?, ?, ?, ?)'
+      ).bind(qId, quizId, `Q${i + 1}?`, 20, i)
+    );
+    stmts.push(
+      env.DB.prepare('INSERT INTO options (id, question_id, text, is_correct) VALUES (?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), qId, 'Wrong', 0)
+    );
+    stmts.push(
+      env.DB.prepare('INSERT INTO options (id, question_id, text, is_correct) VALUES (?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), qId, 'Right', 1) // index 1 = correct
+    );
+  }
+  await env.DB.batch(stmts);
+  return { quizId, questionIds };
+}
+
+/** Minimal json() helper for direct route handler calls. */
+function makeJson() {
+  return (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
 }
 
 /** Open a client WebSocket to the DO instance identified by pin. */
@@ -332,7 +373,149 @@ describe('QuizGame Durable Object', () => {
     });
   });
 
-  // ── 5. Reconnect ────────────────────────────────────────────────────────────
+  // ── 5. Hibernation survival (issue #18) ─────────────────────────────────────
+  describe('hibernation survival (issue #18)', () => {
+    it('totalPoints survive a DO hibernation cycle', async () => {
+      const { quizId } = await seedQuiz();
+      const pin = 'HIBER-SCORE-' + crypto.randomUUID();
+
+      const hostWs = await connectWS(pin);
+      const lobbyP = waitFor(hostWs, 'lobby_ready');
+      send(hostWs, { type: 'host_init', quizId });
+      await lobbyP;
+
+      const playerWs1 = await connectWS(pin);
+      const joinedP = waitFor(playerWs1, 'joined');
+      send(playerWs1, { type: 'join', playerName: 'Iris', avatar: '🌺' });
+      await joinedP;
+
+      const questionP1 = waitFor(playerWs1, 'question');
+      send(hostWs, { type: 'host_start', quizId });
+      await questionP1;
+
+      // Answer correctly
+      const resultP = waitFor(playerWs1, 'answer_result');
+      send(playerWs1, { type: 'answer', optionIndex: 1 }); // correct = index 1
+      const result = await resultP;
+      const pointsEarned = result.points as number;
+      expect(pointsEarned).toBeGreaterThan(0);
+
+      // Simulate DO hibernation: wipe all in-memory maps so the DO must
+      // reload from durable storage on the next message.
+      const id = env.QUIZ_GAME.idFromName(pin);
+      const stub = env.QUIZ_GAME.get(id);
+      await runInDurableObject(
+        stub as unknown as DurableObjectStub<DurableObject>,
+        async (instance: DurableObject) => {
+          (instance as any).players.clear();
+          (instance as any).sessionToPlayerId.clear();
+          (instance as any).answers.clear();
+          (instance as any).questions = [];
+        }
+      );
+
+      // Player reconnects — DO restores state from storage
+      playerWs1.close();
+      await new Promise<void>(r => setTimeout(r, 50));
+      const playerWs2 = await connectWS(pin);
+      const joinedP2 = waitFor(playerWs2, 'joined');
+      const questionP2 = waitFor(playerWs2, 'question');
+      send(playerWs2, { type: 'join', playerName: 'Iris', avatar: '🌺' });
+      await joinedP2;
+      await questionP2;
+
+      // Host advances to leaderboard
+      const leaderP = waitFor(playerWs2, 'leaderboard');
+      send(hostWs, { type: 'next' });
+      const leaderboard = await leaderP;
+
+      const board = leaderboard.leaderboard as Array<{ name: string; points: number }>;
+      const irisEntry = board.find(e => e.name === 'Iris');
+      expect(irisEntry).toBeDefined();
+      // Score must survive hibernation — was the bug in #18
+      expect(irisEntry!.points).toBe(pointsEarned);
+
+      hostWs.close();
+      playerWs2.close();
+    });
+
+    it('answers for the current question survive hibernation (duplicate-answer guard)', async () => {
+      const { quizId } = await seedQuiz();
+      const pin = 'HIBER-ANS-' + crypto.randomUUID();
+
+      const hostWs = await connectWS(pin);
+      const lobbyP = waitFor(hostWs, 'lobby_ready');
+      send(hostWs, { type: 'host_init', quizId });
+      await lobbyP;
+
+      const playerWs1 = await connectWS(pin);
+      const joinedP = waitFor(playerWs1, 'joined');
+      send(playerWs1, { type: 'join', playerName: 'Jack', avatar: '🦝' });
+      await joinedP;
+
+      const questionP1 = waitFor(playerWs1, 'question');
+      send(hostWs, { type: 'host_start', quizId });
+      await questionP1;
+
+      // Answer correctly
+      const resultP = waitFor(playerWs1, 'answer_result');
+      send(playerWs1, { type: 'answer', optionIndex: 1 });
+      const firstResult = await resultP;
+      const originalPoints = firstResult.points as number;
+
+      // Simulate hibernation
+      const id = env.QUIZ_GAME.idFromName(pin);
+      const stub = env.QUIZ_GAME.get(id);
+      await runInDurableObject(
+        stub as unknown as DurableObjectStub<DurableObject>,
+        async (instance: DurableObject) => {
+          (instance as any).players.clear();
+          (instance as any).sessionToPlayerId.clear();
+          (instance as any).answers.clear();
+          (instance as any).questions = [];
+        }
+      );
+
+      // Player reconnects after hibernation
+      playerWs1.close();
+      await new Promise<void>(r => setTimeout(r, 50));
+      const playerWs2 = await connectWS(pin);
+      const joinedP2 = waitFor(playerWs2, 'joined');
+      const questionP2 = waitFor(playerWs2, 'question');
+      send(playerWs2, { type: 'join', playerName: 'Jack', avatar: '🦝' });
+      await joinedP2;
+      const question2 = await questionP2;
+      // Server should mark the question as already answered for this player
+      expect(question2.alreadyAnswered).toBe(true);
+
+      // Attempt a second answer — should be silently ignored (duplicate guard)
+      let gotSecondResult = false;
+      const secondAnswerListener = (event: MessageEvent) => {
+        const msg = JSON.parse(event.data as string) as Record<string, unknown>;
+        if (msg.type === 'answer_result') gotSecondResult = true;
+      };
+      playerWs2.addEventListener('message', secondAnswerListener);
+      send(playerWs2, { type: 'answer', optionIndex: 0 }); // different, wrong option
+      await new Promise<void>(r => setTimeout(r, 300));
+      expect(gotSecondResult).toBe(false); // guard held — no second answer_result
+
+      // Advance to leaderboard — score must equal the FIRST answer only
+      const leaderP = waitFor(playerWs2, 'leaderboard');
+      send(hostWs, { type: 'next' });
+      const leaderboard = await leaderP;
+
+      const board = leaderboard.leaderboard as Array<{ name: string; points: number }>;
+      const jackEntry = board.find(e => e.name === 'Jack');
+      expect(jackEntry).toBeDefined();
+      // Points must not be doubled by the second (blocked) answer
+      expect(jackEntry!.points).toBe(originalPoints);
+
+      hostWs.close();
+      playerWs2.close();
+    });
+  });
+
+  // ── 6. Reconnect ────────────────────────────────────────────────────────────
   describe('reconnect', () => {
     it('player reconnects with same name and receives joined with the same playerId', async () => {
       const { quizId } = await seedQuiz();
@@ -408,5 +591,104 @@ describe('QuizGame Durable Object', () => {
       hostWs.close();
       playerWs2.close();
     });
+  });
+});
+
+// ── REST API tests (issues #19 / #21) ─────────────────────────────────────────
+describe('REST API — question CRUD', () => {
+  it('handleDeleteQuestion removes a question (and its options)', async () => {
+    const { quizId } = await seedQuiz();
+    const json = makeJson();
+
+    const rows = await env.DB.prepare('SELECT id FROM questions WHERE quiz_id = ?')
+      .bind(quizId).all<{ id: string }>();
+    expect(rows.results.length).toBe(1);
+    const questionId = rows.results[0].id;
+
+    const req = new Request(
+      `https://test/api/quizzes/${quizId}/questions/${questionId}`,
+      { method: 'DELETE' }
+    );
+    const resp = await handleDeleteQuestion(req, env, json, quizId, questionId);
+    expect(resp.status).toBe(200);
+    const body = await resp.json() as { ok: boolean };
+    expect(body.ok).toBe(true);
+
+    const after = await env.DB.prepare('SELECT id FROM questions WHERE id = ?')
+      .bind(questionId).all<{ id: string }>();
+    expect(after.results.length).toBe(0);
+  });
+
+  it('handleDeleteQuestion returns 404 for a non-existent question', async () => {
+    const { quizId } = await seedQuiz();
+    const json = makeJson();
+    const req = new Request(
+      `https://test/api/quizzes/${quizId}/questions/no-such-id`,
+      { method: 'DELETE' }
+    );
+    const resp = await handleDeleteQuestion(req, env, json, quizId, 'no-such-id');
+    expect(resp.status).toBe(404);
+  });
+
+  it('handleAddQuestion stores progressive_reveal correctly', async () => {
+    const { quizId } = await seedQuiz();
+    const json = makeJson();
+    const req = new Request(`https://test/api/quizzes/${quizId}/questions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: 'Progressive question?',
+        progressiveReveal: true,
+        options: [
+          { text: 'No', isCorrect: false },
+          { text: 'Yes', isCorrect: true },
+        ],
+      }),
+    });
+    const resp = await handleAddQuestion(req, env, json, quizId);
+    expect(resp.status).toBe(201);
+    const { id } = await resp.json() as { id: string };
+    const row = await env.DB.prepare('SELECT progressive_reveal FROM questions WHERE id = ?')
+      .bind(id).first<{ progressive_reveal: number }>();
+    expect(row?.progressive_reveal).toBe(1);
+  });
+});
+
+// ── Shuffle tests (issue #21) ──────────────────────────────────────────────────
+describe('shuffle (issue #21)', () => {
+  it('host_start with shuffle=true emits a question from a valid shuffled order', async () => {
+    // 2-question quiz: Fisher-Yates loop runs (i > 0 for i = 1)
+    const { quizId } = await seedQuizN(2);
+    const pin = 'SHUFFLE-' + crypto.randomUUID();
+
+    const hostWs = await connectWS(pin);
+    const lobbyP = waitFor(hostWs, 'lobby_ready');
+    send(hostWs, { type: 'host_init', quizId });
+    await lobbyP;
+
+    const hostQP = waitFor(hostWs, 'question');
+    send(hostWs, { type: 'host_start', quizId, shuffle: true });
+    const q = await hostQP;
+    expect(q.type).toBe('question');
+    expect(q.totalQuestions).toBe(2);
+
+    // Inspect stored questionOrder — must be a valid permutation of [0, 1]
+    const id = env.QUIZ_GAME.idFromName(pin);
+    const stub = env.QUIZ_GAME.get(id);
+    let storedOrder: number[] | null = null;
+    await runInDurableObject(
+      stub as unknown as DurableObjectStub<DurableObject>,
+      async (_instance: DurableObject, state) => {
+        const gs = await state.storage.get<{ questionOrder: number[]; [k: string]: unknown }>('gameState');
+        if (gs) storedOrder = gs.questionOrder;
+      }
+    );
+
+    expect(storedOrder).not.toBeNull();
+    expect((storedOrder as unknown as number[]).length).toBe(2);
+    // Both indices present (valid permutation, regardless of order)
+    expect(new Set(storedOrder).size).toBe(2);
+
+    hostWs.close();
   });
 });
