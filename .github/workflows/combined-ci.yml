@@ -1,4 +1,4 @@
-name: Cloud + Web CI
+name: Web and Cloud CI
 
 # Runs when cloud or web code changes on main.
 # Both checks run in parallel; the deploy pipeline triggers once this workflow completes.
