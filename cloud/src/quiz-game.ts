@@ -205,6 +205,14 @@ export class QuizGame {
     const avatar     = (msg.avatar as string) ?? '🦁';
     const gameState  = await this.loadGameState();
 
+    if (!playerName) {
+      this.send(ws, { type: 'error', message: 'Player name required' });
+      return;
+    }
+    if (playerName.length > 30) {
+      this.send(ws, { type: 'error', message: 'Player name must be 30 characters or fewer' });
+      return;
+    }
     if (!gameState) {
       this.send(ws, { type: 'error', message: 'Game not found' });
       return;
