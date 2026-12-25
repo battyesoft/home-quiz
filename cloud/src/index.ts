@@ -26,6 +26,7 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   SENTRY_DSN?: string;
+  SENTRY_ENV?: string;
 }
 
 const workerHandler = {
@@ -181,6 +182,7 @@ export default Sentry.withSentry(
   (env: Env) => ({
     dsn: env.SENTRY_DSN ?? '',
     tracesSampleRate: 0.1,
+    environment: env.SENTRY_ENV ?? 'local',
   }),
   workerHandler
 );
