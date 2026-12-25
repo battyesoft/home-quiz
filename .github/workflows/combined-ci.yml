@@ -92,6 +92,26 @@ jobs:
       - name: Security audit (web)
         run: cd web && npm audit --audit-level=high --production || true
 
+  # ── Cloud DO unit tests ───────────────────────────────────────────────────
+  cloud-test:
+    name: Cloud DO tests
+    needs: gate
+    if: needs.gate.outputs.run-ci == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install cloud dependencies
+        run: cd cloud && npm install --legacy-peer-deps
+
+      - name: Run Durable Object tests
+        run: cd cloud && npm test
+
   # ── Web build + Playwright e2e ────────────────────────────────────────────
   playwright:
     name: Web build + Playwright
