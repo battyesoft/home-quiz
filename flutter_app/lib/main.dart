@@ -18,6 +18,7 @@ void main() async {
         options.dsn = _sentryDsn;
         options.tracesSampleRate = 0.2;
         options.environment = _sentryEnv;
+        options.spotlight = Spotlight(enabled: false);
       },
       appRunner: _runApp,
     );
