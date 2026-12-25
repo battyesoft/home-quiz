@@ -173,6 +173,7 @@ const workerHandler = {
       return env.ASSETS.fetch(request);
     } catch (err) {
       console.error(err);
+      Sentry.captureException(err);
       return json({ error: 'Internal server error' }, 500);
     }
   },
