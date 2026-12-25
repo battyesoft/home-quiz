@@ -182,3 +182,4 @@ export default Sentry.withSentry(
   }),
   workerHandler
 );
+
