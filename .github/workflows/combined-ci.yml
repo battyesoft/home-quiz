@@ -38,7 +38,7 @@ jobs:
           BASE="${{ github.event.pull_request.base.sha }}"
           HEAD="${{ github.event.pull_request.head.sha }}"
           CHANGED=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
-          if echo "$CHANGED" | grep -qE '^(cloud/|web/|\.github/workflows/combined-ci\.yml$)'; then
+          if echo "$CHANGED" | grep -qE '^(cloud/|web/|\.github/workflows/combined-ci\.yml$|scripts/)'; then
             echo "Relevant files changed — running full CI"
             echo "run-ci=true" >> "$GITHUB_OUTPUT"
           else
@@ -98,9 +98,14 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run-ci == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -110,7 +115,19 @@ jobs:
         run: cd cloud && npm install --legacy-peer-deps
 
       - name: Run Durable Object tests
-        run: cd cloud && npm test
+        run: cd cloud && npx vitest run --coverage
+
+      # Add the low-coverage-ok label to the PR, then re-run, to override
+      - name: Coverage of changed lines
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh pr view ${{ github.event.pull_request.number }} --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qx low-coverage-ok; then
+            echo "low-coverage-ok label set: skipping"
+          else
+            scripts/diff-coverage.sh cloud "origin/${{ github.base_ref }}"
+          fi
 
   # ── Web build + Playwright e2e ────────────────────────────────────────────
   playwright:

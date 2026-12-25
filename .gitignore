@@ -28,3 +28,8 @@ flutter_app/.flutter-plugins-dependencies
 
 # Misc
 milestone-research.md
+
+# Coverage output
+cloud/coverage/
+flutter_app/coverage/
+flutter_app/test/zz_all_imports_test.dart
