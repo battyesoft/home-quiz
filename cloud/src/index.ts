@@ -15,7 +15,7 @@
  */
 
 import { QuizGame } from './quiz-game';
-import { handleQuizzes, handleQuizById, handleAddQuestion } from './routes/quizzes';
+import { handleQuizzes, handleQuizById, handleAddQuestion, handleDeleteQuestion } from './routes/quizzes';
 import { handleCreateGame, handleGetGame } from './routes/games';
 import * as Sentry from '@sentry/cloudflare';
 
@@ -81,6 +81,11 @@ const workerHandler = {
       const addQMatch = pathname.match(/^\/api\/quizzes\/([^/]+)\/questions$/);
       if (addQMatch && method === 'POST') {
         return handleAddQuestion(request, env, json, addQMatch[1]);
+      }
+
+      const delQMatch = pathname.match(/^\/api\/quizzes\/([^/]+)\/questions\/([^/]+)$/);
+      if (delQMatch && method === 'DELETE') {
+        return handleDeleteQuestion(request, env, json, delQMatch[1], delQMatch[2]);
       }
 
       // ── File upload → stored as base64 data URL in D1 ────────────────────
