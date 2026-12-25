@@ -262,6 +262,9 @@ export class QuizGame {
     this.send(ws, { type: 'joined', playerId: player.id, gamePin: gameState.pin });
     this.broadcastPlayerList(gameState);
     this.logEvent('info', 'player_joined', gameState.pin, { playerName });
+  }
+
+  private async handleHostInit(
     ws: WebSocket, sessionId: string, msg: Record<string, unknown>
   ): Promise<void> {
     const quizId = msg.quizId as string;
