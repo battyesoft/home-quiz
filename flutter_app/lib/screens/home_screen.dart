@@ -135,12 +135,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (result != null && mounted) {
       final uri = Uri.tryParse(result);
       final pin = uri?.queryParameters['pin'] ?? result;
-      // Extract the server URL from the QR hostname so the app works on any network
+      // Extract the full base URL from the QR code (works for cloud URLs like wss://home-quiz-staging...)
       if (uri != null && uri.host.isNotEmpty) {
         setState(() {
           _pinController.text = pin;
-          // Connect through nginx (port 3000) — same path as the browser player
-          _scannedServerUrl = 'http://${uri.host}:3000';
+          final port = uri.hasPort && uri.port != 443 && uri.port != 80 ? ':${uri.port}' : '';
+          _scannedServerUrl = '${uri.scheme}://${uri.host}$port';
         });
       } else {
         setState(() => _pinController.text = pin);
