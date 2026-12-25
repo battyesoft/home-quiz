@@ -7,12 +7,40 @@ on:
       - '.github/workflows/flutter-ci.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'flutter_app/**'
-      - '.github/workflows/flutter-ci.yml'
+
 jobs:
+  # ── Always-runs gate (cheap, ~5s) ────────────────────────────────────────
+  gate:
+    name: Flutter CI gate
+    runs-on: ubuntu-latest
+    outputs:
+      run-ci: ${{ steps.check.outputs.run-ci }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check for relevant file changes
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "run-ci=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          CHANGED=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
+          if echo "$CHANGED" | grep -qE '^flutter_app/'; then
+            echo "Flutter files changed — running CI"
+            echo "run-ci=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No flutter_app/** changes — skipping Flutter CI"
+            echo "run-ci=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: Flutter unit & widget tests
+    needs: gate
+    if: needs.gate.outputs.run-ci == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +65,8 @@ jobs:
 
   build-android:
     name: Flutter Android build
+    needs: gate
+    if: needs.gate.outputs.run-ci == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +109,8 @@ jobs:
 
   build-web:
     name: Flutter web build
+    needs: gate
+    if: needs.gate.outputs.run-ci == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
