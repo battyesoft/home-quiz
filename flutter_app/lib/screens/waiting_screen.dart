@@ -16,6 +16,7 @@ class _WaitingScreenState extends State<WaitingScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _dotCtrl;
   late final GameProvider _provider;
+  bool _isPopping = false; // true once the user pressed Back (prevents double-pop)
 
   @override
   void initState() {
@@ -42,10 +43,12 @@ class _WaitingScreenState extends State<WaitingScreen>
   Widget build(BuildContext context) {
     return Consumer<GameProvider>(
       builder: (context, provider, _) {
-        // If connection failed, pop back to home with error
+        // If connection failed or disconnected, pop back to home with error.
+        // Guard against double-pop: when the user pressed Back, _isPopping is
+        // already true and the route is being removed by the system gesture.
         if (provider.phase == 'home') {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
+            if (mounted && !_isPopping) {
               Navigator.pop(context);
               if (provider.connectionError.isNotEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -80,6 +83,7 @@ class _WaitingScreenState extends State<WaitingScreen>
             if (didPop &&
                 (_provider.phase == 'waiting' ||
                     _provider.phase == 'connecting')) {
+              _isPopping = true;
               _provider.disconnect();
             }
           },
