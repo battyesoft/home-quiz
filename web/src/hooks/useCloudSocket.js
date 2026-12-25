@@ -20,12 +20,15 @@ function toWsUrl(serverUrl, pin) {
  * @returns {{ emit, on, off, once, connected }}
  */
 export function useCloudSocket(initPin = null, { serverUrl = DEFAULT_SERVER } = {}) {
-  const wsRef        = useRef(null)  // current WebSocket instance
-  const listenersRef = useRef({})    // { eventType: [callback, …] }
-  const pendingRef   = useRef([])    // JSON strings queued before WS is OPEN
-  const pinRef       = useRef(null)  // game PIN the current WS is bound to
-  const connectRef   = useRef(null)  // latest connect() fn (updated every render)
-  const socketRef    = useRef(null)  // stable socket-like object (created once)
+  const wsRef           = useRef(null)  // current WebSocket instance
+  const listenersRef    = useRef({})    // { eventType: [callback, …] }
+  const pendingRef      = useRef([])    // JSON strings queued before WS is OPEN
+  const pinRef          = useRef(null)  // game PIN the current WS is bound to
+  const connectRef      = useRef(null)  // latest connect() fn (updated every render)
+  const socketRef       = useRef(null)  // stable socket-like object (created once)
+  const retryTimerRef   = useRef(null)  // setTimeout handle for reconnect
+  const retryCountRef   = useRef(0)     // consecutive reconnect attempts
+  const reconnectingRef = useRef(false) // true while a reconnect is pending
 
   // sendOrQueue / dispatch are defined as regular functions; they close over
   // refs, not over render-scoped variables, so the first-render copies (captured
@@ -46,9 +49,42 @@ export function useCloudSocket(initPin = null, { serverUrl = DEFAULT_SERVER } = 
     handlers.slice().forEach(cb => { try { cb(data) } catch { /* ignore */ } })
   }
 
+  // Clears any pending reconnect timer.
+  function cancelReconnect() {
+    if (retryTimerRef.current != null) {
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+    }
+    reconnectingRef.current = false
+  }
+
+  // Schedules a reconnect to `pin` with exponential backoff.
+  // Max 5 attempts; delay starts at 1 s, doubles each attempt, caps at 30 s.
+  function scheduleReconnect(pin) {
+    const attempt = retryCountRef.current
+    if (attempt >= 5) {
+      reconnectingRef.current = false
+      return
+    }
+    const delayMs = Math.min(1000 * Math.pow(2, attempt), 30_000)
+    reconnectingRef.current = true
+    retryTimerRef.current   = setTimeout(() => {
+      retryTimerRef.current = null
+      retryCountRef.current += 1
+      // connectRef.current is always the latest version (re-assigned each render)
+      connectRef.current(pin)
+    }, delayMs)
+  }
+
   // connect is re-assigned every render so it always captures the current serverUrl.
   // Stored in a ref so the socket object (created once) always calls the latest version.
   connectRef.current = (pin) => {
+    // A new explicit connect (new PIN or same PIN) resets backoff.
+    if (pinRef.current !== pin) {
+      cancelReconnect()
+      retryCountRef.current = 0
+    }
+
     // Skip if we already have a live connection to this exact pin
     if (
       pinRef.current === pin &&
@@ -57,13 +93,16 @@ export function useCloudSocket(initPin = null, { serverUrl = DEFAULT_SERVER } = 
     ) return
 
     wsRef.current?.close()
-    pinRef.current     = pin
-    pendingRef.current = []
+    pinRef.current         = pin
+    pendingRef.current     = []
+    reconnectingRef.current = false
 
     const ws = new WebSocket(toWsUrl(serverUrl, pin))
     wsRef.current = ws
 
     ws.addEventListener('open', () => {
+      retryCountRef.current   = 0  // successful connection — reset backoff
+      reconnectingRef.current = false
       dispatch('connect', {})
       pendingRef.current.splice(0).forEach(m => ws.send(m))
     })
@@ -73,7 +112,13 @@ export function useCloudSocket(initPin = null, { serverUrl = DEFAULT_SERVER } = 
         dispatch(data.type, data)
       } catch { /* ignore malformed JSON */ }
     })
-    ws.addEventListener('close', () => dispatch('disconnect', {}))
+    ws.addEventListener('close', () => {
+      dispatch('disconnect', {})
+      // Only reconnect if we're still bound to this PIN (not explicitly closed by unmount)
+      if (pinRef.current === pin) {
+        scheduleReconnect(pin)
+      }
+    })
     ws.addEventListener('error', () => dispatch('connect_error', {}))
   }
 
@@ -82,6 +127,8 @@ export function useCloudSocket(initPin = null, { serverUrl = DEFAULT_SERVER } = 
     if (!initPin) return
     connectRef.current(initPin)
     return () => {
+      cancelReconnect()
+      retryCountRef.current = 0
       wsRef.current?.close()
       wsRef.current  = null
       pinRef.current = null
@@ -142,7 +189,7 @@ export function useCloudSocket(initPin = null, { serverUrl = DEFAULT_SERVER } = 
       },
 
       get connected() {
-        return wsRef.current?.readyState === WebSocket.OPEN
+        return wsRef.current?.readyState === WebSocket.OPEN && !reconnectingRef.current
       },
     }
     socketRef.current = socket

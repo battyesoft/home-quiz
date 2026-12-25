@@ -38,6 +38,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _sub;
   bool _isDisposed = false;
+  String _lastServerUrl = '';
 
   GameProvider() {
     WidgetsBinding.instance.addObserver(this);
@@ -53,10 +54,13 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _reconnectIfNeeded() {
-    if (phase == 'home' || gamePin.isEmpty) return;
-    // If the channel sink is closed, reconnect.
-    if (_channel == null) {
-      _connectWs(gamePin, playerName, selectedAvatar, serverUrl: kServerUrl);
+    // A network drop sets phase to 'home', so don't bail on phase alone.
+    // Only skip if there's no game to reconnect to.
+    if (gamePin.isEmpty) return;
+    // Reconnect if the channel was cleaned up (null) or its connection is closed.
+    if (_channel == null || _channel!.closeCode != null) {
+      final url = _lastServerUrl.isEmpty ? kServerUrl : _lastServerUrl;
+      _connectWs(gamePin, playerName, selectedAvatar, serverUrl: url);
     }
   }
 
@@ -82,6 +86,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _connectWs(String pin, String name, String avatar, {required String serverUrl}) {
+    _lastServerUrl = serverUrl;
     final uri = Uri.parse(_toWsUrl(serverUrl, pin));
 
     WebSocketChannel channel;
