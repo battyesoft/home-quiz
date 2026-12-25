@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
+import '../logger.dart';
 
 import '../config.dart';
 
@@ -88,6 +89,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     } catch (e) {
       connectionError = 'Could not connect to server';
       phase = 'home';
+      AppLogger.error('ws_connect_failed', e, gamePin: pin, playerName: name);
       _notifyIfAlive();
       return;
     }
@@ -108,15 +110,17 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
         if (!identical(_channel, channel)) return;
         if (phase == 'ended') return;
         connectionError = 'Connection error';
+        AppLogger.error('ws_error', err, gamePin: gamePin, playerName: playerName);
         phase = 'home';
         _cleanup();
         _notifyIfAlive();
       },
       onDone: () {
         if (!identical(_channel, channel)) return;
-        // Server closed the connection; go home unless game ended normally.
         if (phase != 'ended') {
           connectionError = 'Disconnected from server';
+          AppLogger.log(event: 'ws_disconnected', level: 'warn',
+              gamePin: gamePin, playerName: playerName);
           phase = 'home';
           _cleanup();
           _notifyIfAlive();
@@ -145,6 +149,13 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
         if (phase == 'ended') return;
         final message = (msg['message'] as String?) ?? 'Connection failed';
         connectionError = message;
+        AppLogger.log(
+          event: 'server_error',
+          level: 'error',
+          gamePin: gamePin,
+          playerName: playerName,
+          data: {'message': message},
+        );
         phase = 'home';
         _cleanup();
         _notifyIfAlive();
