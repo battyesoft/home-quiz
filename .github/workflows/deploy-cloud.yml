@@ -257,7 +257,8 @@ jobs:
           path: web/playwright-report/
           retention-days: 7
 
-  # ── 5. Deploy to production
+  # ── 5. Deploy to production ───────────────────────────────────────────────
+  deploy-production:
     name: Deploy to production
     needs: smoke-test-staging
     runs-on: ubuntu-latest
