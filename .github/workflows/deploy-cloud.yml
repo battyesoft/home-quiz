@@ -65,15 +65,22 @@ jobs:
               echo "⚠ Workflow '$WORKFLOW_NAME' not found — skipping"
               continue
             fi
-            CONCLUSION=$(gh api \
+            RUN=$(gh api \
               "repos/$REPO/actions/workflows/$WF_ID/runs?head_sha=$SHA&per_page=1" \
-              --jq '.workflow_runs[0].conclusion // "not_triggered"')
-            if [ "$CONCLUSION" = "success" ]; then
-              echo "✅ $WORKFLOW_NAME: success"
-            elif [ "$CONCLUSION" = "not_triggered" ]; then
+              --jq '.workflow_runs[0] // empty')
+            if [ -z "$RUN" ]; then
               echo "⏭  $WORKFLOW_NAME: not triggered (component unchanged)"
+              continue
+            fi
+            RUN_STATUS=$(echo "$RUN" | jq -r '.status')
+            RUN_CONCLUSION=$(echo "$RUN" | jq -r '.conclusion // "pending"')
+            if [ "$RUN_STATUS" != "completed" ]; then
+              echo "❌ $WORKFLOW_NAME: still $RUN_STATUS — blocking deploy (wait for CI to finish)"
+              ALL_PASS=false
+            elif [ "$RUN_CONCLUSION" = "success" ]; then
+              echo "✅ $WORKFLOW_NAME: success"
             else
-              echo "❌ $WORKFLOW_NAME: $CONCLUSION — blocking deploy"
+              echo "❌ $WORKFLOW_NAME: $RUN_CONCLUSION — blocking deploy"
               ALL_PASS=false
             fi
           done
