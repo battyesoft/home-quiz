@@ -357,9 +357,6 @@ export default function HostGame() {
           fgColor="#fff"
           style={{ borderRadius: '12px', padding: '12px', background: '#2d2d4e' }}
         />
-        <p style={{ marginTop: '0.5rem', fontSize: '0.85rem', color: '#aaa' }}>
-          Scan to join: {baseUrl}/play?pin={gamePin}
-        </p>
       </div>
 
       <div className="card" style={{ marginBottom: '1.5rem' }}>
