@@ -11,10 +11,6 @@ on:
       - '.github/workflows/combined-ci.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'cloud/**'
-      - 'web/**'
-      - '.github/workflows/combined-ci.yml'
 
 jobs:
   # ── TypeScript type-check ─────────────────────────────────────────────────

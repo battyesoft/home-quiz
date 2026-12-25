@@ -7,9 +7,6 @@ on:
       - '.github/workflows/flutter-ci.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'flutter_app/**'
-      - '.github/workflows/flutter-ci.yml'
 jobs:
   test:
     name: Flutter unit & widget tests
