@@ -45,6 +45,8 @@ interface Answer {
   timestamp: number;
 }
 
+type AnswerRecord = Record<string, Answer>;
+
 interface GameState {
   pin: string;
   quizId: string;
@@ -70,6 +72,7 @@ export class QuizGame {
   private questions: Array<{
     id: string; text: string; imageUrl: string; videoUrl: string;
     musicUrl: string; musicStartTime: number; timeLimit: number;
+    progressiveReveal: boolean;
     options: Array<{ id: string; text: string; isCorrect: boolean }>;
   }> = [];
 
@@ -318,7 +321,8 @@ export class QuizGame {
   private async handleHostStart(
     ws: WebSocket, sessionId: string, msg: Record<string, unknown>
   ): Promise<void> {
-    const quizId = msg.quizId as string;
+    const quizId  = msg.quizId  as string;
+    const shuffle = msg.shuffle as boolean | undefined;
     if (!quizId) {
       this.send(ws, { type: 'error', message: 'quizId required' });
       return;
@@ -341,12 +345,20 @@ export class QuizGame {
 
     // Load quiz questions from D1
     await this.loadQuestions(quizId);
-    gameState.questionOrder = this.questions.map((_, i) => i);
+    const order = this.questions.map((_, i) => i);
+    if (shuffle) {
+      // Fisher-Yates shuffle
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+    }
+    gameState.questionOrder = order;
 
     await this.saveGameState(gameState);
     await this.emitQuestion(gameState);
     this.logEvent('info', 'game_started', gameState.pin,
-      { quizId, questions: this.questions.length });
+      { quizId, questions: this.questions.length, shuffle: !!shuffle });
   }
 
   private async handleAnswer(
@@ -381,6 +393,8 @@ export class QuizGame {
 
     const answer: Answer = { playerId, optionIndex, points, timestamp: now };
     this.answers.set(playerId, answer);
+    // Persist answers so they survive DO hibernation
+    await this.state.storage.put<AnswerRecord>('answers', Object.fromEntries(this.answers));
 
     player.totalPoints += points;
 
@@ -432,13 +446,16 @@ export class QuizGame {
     if (!q) return;
 
     this.answers.clear();
+    // Clear persisted answers for the new question (bug #18)
+    await this.state.storage.delete('answers');
     gameState.questionStartTime = Date.now();
     await this.saveGameState(gameState);
 
     // Set alarm to fire at time limit
     await this.state.storage.setAlarm(Date.now() + q.timeLimit * 1000);
 
-    const payload = {
+    // Payload WITHOUT correctIndex — sent to all clients including players (bug #23)
+    const sharedPayload = {
       type: 'question',
       questionIndex: gameState.currentQuestionIndex,
       totalQuestions: this.questions.length,
@@ -447,12 +464,18 @@ export class QuizGame {
       videoUrl: q.videoUrl,
       musicUrl: q.musicUrl,
       musicStartTime: q.musicStartTime,
+      progressiveReveal: q.progressiveReveal,  // bug #21
       options: q.options.map(o => o.text),
-      correctIndex: q.options.findIndex(o => o.isCorrect),
       timeLimit: q.timeLimit,
     };
 
-    this.broadcast(payload);
+    this.broadcast(sharedPayload);
+
+    // Send correctIndex only to the host (bug #23)
+    this.broadcastToHost(gameState, {
+      ...sharedPayload,
+      correctIndex: q.options.findIndex(o => o.isCorrect),
+    });
   }
 
   private async endQuestion(gameState: GameState): Promise<void> {
@@ -498,14 +521,18 @@ export class QuizGame {
     const alreadyAnswered = this.answers.has(player.id);
     const questionEnded = timeRemaining <= 0;
 
+    // No correctIndex for players — sent only to host (bug #23)
     this.send(ws, {
       type: 'question',
       questionIndex: gameState.currentQuestionIndex,
       totalQuestions: this.questions.length,
       text: q.text,
       imageUrl: q.imageUrl,
+      videoUrl: q.videoUrl,       // bug #21
+      musicUrl: q.musicUrl,       // bug #21
+      musicStartTime: q.musicStartTime, // bug #21
+      progressiveReveal: q.progressiveReveal, // bug #21
       options: q.options.map(o => o.text),
-      correctIndex: q.options.findIndex(o => o.isCorrect),
       timeLimit: timeRemaining,
       alreadyAnswered: alreadyAnswered || questionEnded,
       questionEnded,
@@ -565,6 +592,15 @@ export class QuizGame {
         }
       }
     }
+    // Restore answers for the current question (bug #18)
+    if (this.answers.size === 0) {
+      const stored = await this.state.storage.get<AnswerRecord>('answers');
+      if (stored) {
+        for (const [playerId, answer] of Object.entries(stored)) {
+          this.answers.set(playerId, answer);
+        }
+      }
+    }
     if (this.questions.length === 0) {
       const gameState = await this.state.storage.get<GameState>('gameState');
       if (gameState?.state === 'active' && gameState.quizId) {
@@ -590,7 +626,7 @@ export class QuizGame {
 
     const rows = await this.env.DB.prepare(
       `SELECT q.id, q.text, q.image_url, q.video_url, q.music_url,
-              q.music_start_time, q.time_limit,
+              q.music_start_time, q.time_limit, q.progressive_reveal,
               o.id AS opt_id, o.text AS opt_text, o.is_correct
          FROM questions q
          JOIN options o ON o.question_id = q.id
@@ -599,6 +635,7 @@ export class QuizGame {
     ).bind(quizId).all<{
       id: string; text: string; image_url: string; video_url: string;
       music_url: string; music_start_time: number; time_limit: number;
+      progressive_reveal: number;
       opt_id: string; opt_text: string; is_correct: number;
     }>();
 
@@ -609,7 +646,9 @@ export class QuizGame {
           id: row.id, text: row.text,
           imageUrl: row.image_url, videoUrl: row.video_url,
           musicUrl: row.music_url, musicStartTime: row.music_start_time,
-          timeLimit: row.time_limit, options: [],
+          timeLimit: row.time_limit,
+          progressiveReveal: row.progressive_reveal === 1,
+          options: [],
         });
       }
       questionMap.get(row.id)!.options.push({

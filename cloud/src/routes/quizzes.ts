@@ -92,6 +92,7 @@ export async function handleAddQuestion(
     videoUrl?: string;
     musicUrl?: string;
     musicStartTime?: number;
+    progressiveReveal?: boolean;
     timeLimit?: number;
     orderIndex?: number;
   }>();
@@ -109,12 +110,13 @@ export async function handleAddQuestion(
 
   await env.DB.prepare(
     `INSERT INTO questions
-       (id, quiz_id, text, image_url, video_url, music_url, music_start_time, time_limit, order_index)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, quiz_id, text, image_url, video_url, music_url, music_start_time, progressive_reveal, time_limit, order_index)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     questionId, quizId, body.text,
     body.imageUrl ?? '', body.videoUrl ?? '', body.musicUrl ?? '',
-    body.musicStartTime ?? 0, body.timeLimit ?? 20, orderIndex
+    body.musicStartTime ?? 0, body.progressiveReveal ? 1 : 0,
+    body.timeLimit ?? 20, orderIndex
   ).run();
 
   const batch = body.options.map(opt =>
@@ -125,4 +127,22 @@ export async function handleAddQuestion(
   await env.DB.batch(batch);
 
   return json({ id: questionId, quizId, text: body.text, orderIndex }, 201);
+}
+
+export async function handleDeleteQuestion(
+  request: Request, env: Env, json: JsonFn, quizId: string, questionId: string
+): Promise<Response> {
+  // Verify the question belongs to this quiz
+  const existing = await env.DB.prepare(
+    `SELECT id FROM questions WHERE id = ? AND quiz_id = ?`
+  ).bind(questionId, quizId).first();
+  if (!existing) return json({ error: 'Question not found' }, 404);
+
+  // Delete options first (FK constraint), then the question
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM options WHERE question_id = ?`).bind(questionId),
+    env.DB.prepare(`DELETE FROM questions WHERE id = ? AND quiz_id = ?`).bind(questionId, quizId),
+  ]);
+
+  return json({ ok: true });
 }
