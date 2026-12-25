@@ -1,9 +1,15 @@
 name: Web and Cloud CI
 
-# Runs when cloud or web code changes on main.
-# Both checks run in parallel; the deploy pipeline triggers once this workflow completes.
+# Runs when cloud or web code changes on main, and on every PR targeting main.
+# Both checks run in parallel; the deploy pipeline triggers once this workflow completes on main.
 on:
   push:
+    branches: [main]
+    paths:
+      - 'cloud/**'
+      - 'web/**'
+      - '.github/workflows/combined-ci.yml'
+  pull_request:
     branches: [main]
     paths:
       - 'cloud/**'
@@ -28,6 +34,30 @@ jobs:
 
       - name: TypeScript check
         run: cd cloud && npx tsc --noEmit
+
+      - name: Security audit (cloud)
+        run: cd cloud && npm audit --audit-level=high --production || true
+
+  # ── Web lint + security ───────────────────────────────────────────────────
+  lint:
+    name: Web lint + audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install web dependencies
+        run: cd web && npm ci
+
+      - name: Lint (oxlint)
+        run: cd web && npm run lint
+
+      - name: Security audit (web)
+        run: cd web && npm audit --audit-level=high --production || true
 
   # ── Web build + Playwright e2e ────────────────────────────────────────────
   playwright:
