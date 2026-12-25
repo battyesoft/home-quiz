@@ -1,26 +1,39 @@
-name: Web CI
+name: Cloud + Web CI
+
+# Runs when cloud or web code changes on main.
+# Both checks run in parallel; the deploy pipeline triggers once this workflow completes.
 on:
   push:
     branches: [main]
     paths:
-      - 'web/**'
       - 'cloud/**'
-      - '.github/workflows/web-ci.yml'
+      - 'web/**'
+      - '.github/workflows/combined-ci.yml'
 
 jobs:
-  build:
-    name: Web build check
+  # ── TypeScript type-check ─────────────────────────────────────────────────
+  typecheck:
+    name: TypeScript check
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: cd web && npm ci && npm run build
 
+      - name: Install dependencies
+        run: cd cloud && npm install --legacy-peer-deps
+
+      - name: TypeScript check
+        run: cd cloud && npx tsc --noEmit
+
+  # ── Web build + Playwright e2e ────────────────────────────────────────────
   playwright:
-    name: Playwright e2e tests
+    name: Web build + Playwright
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -28,9 +41,6 @@ jobs:
         with:
           node-version: '22'
 
-      # ── Start the Cloudflare Worker backend ──────────────────────────────
-      # wrangler dev --local emulates the Worker, D1 and Durable Objects
-      # on-device — no account or internet needed.
       - name: Install cloud dependencies
         run: cd cloud && npm install --legacy-peer-deps
 
@@ -44,7 +54,6 @@ jobs:
           cd cloud
           npx --yes wrangler@4 dev --local \
             --persist-to .wrangler/state &
-          # Wait until the health endpoint responds (fail if it never comes up)
           for i in $(seq 1 30); do
             curl -sf http://localhost:8787/health && break
             sleep 2
@@ -56,16 +65,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: unused
 
-      # ── Web app ──────────────────────────────────────────────────────────
       - name: Install web dependencies
         run: cd web && npm ci
+
+      - name: Web build check
+        run: cd web && npm run build
 
       - name: Install Playwright browsers
         run: cd web && npx playwright install chromium --with-deps
 
-      # ── Run tests ────────────────────────────────────────────────────────
-      # Workers run serially (--workers=1) because the Worker backend is a
-      # shared in-process D1/DO instance and parallel tests would race.
       - name: Run Playwright tests
         run: cd web && npx playwright test --reporter=line --workers=1 --retries=1
 
