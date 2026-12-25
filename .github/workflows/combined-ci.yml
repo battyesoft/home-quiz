@@ -58,10 +58,10 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: .nvmrc
 
       - name: Install dependencies
-        run: cd cloud && npm install --legacy-peer-deps
+        run: cd cloud && npm ci
 
       - name: TypeScript check
         run: cd cloud && npx tsc --noEmit
@@ -81,7 +81,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: .nvmrc
 
       - name: Install web dependencies
         run: cd web && npm ci
@@ -123,20 +123,20 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: .nvmrc
 
       - name: Install cloud dependencies
-        run: cd cloud && npm install --legacy-peer-deps
+        run: cd cloud && npm ci
 
       - name: Apply D1 migrations (local)
-        run: cd cloud && npx --yes wrangler@4 d1 migrations apply home-quiz-dev --local --persist-to .wrangler/state
+        run: cd cloud && npx --no-install wrangler d1 migrations apply home-quiz-dev --local --persist-to .wrangler/state
         env:
           CLOUDFLARE_API_TOKEN: unused
 
       - name: Start Worker backend
         run: |
           cd cloud
-          npx --yes wrangler@4 dev --local \
+          npx --no-install wrangler dev --local \
             --persist-to .wrangler/state &
           for i in $(seq 1 30); do
             curl -sf http://localhost:8787/health && break
