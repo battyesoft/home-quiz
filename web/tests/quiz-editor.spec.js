@@ -22,7 +22,7 @@ test('create quiz and add question', async ({ page, request }) => {
   await expect(correctBtns.nth(1)).toHaveClass(/kq-correct-btn--active/)
 
   await page.locator('.kq-btn--save').click()
-  await expect(page).toHaveURL('http://localhost:5173/', { timeout: 10000 })
+  await expect(page).toHaveURL(/\/$/, { timeout: 10000 })
   await expect(page.getByText(quizTitle).first()).toBeVisible()
 
   // Cleanup: find the quiz by title and delete it

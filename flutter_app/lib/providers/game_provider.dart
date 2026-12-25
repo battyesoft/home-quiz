@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../logger.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../config.dart';
 
@@ -111,6 +112,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
         if (phase == 'ended') return;
         connectionError = 'Connection error';
         AppLogger.error('ws_error', err, gamePin: gamePin, playerName: playerName);
+        Sentry.captureException(err, hint: Hint.withMap({'gamePin': gamePin, 'player': playerName}));
         phase = 'home';
         _cleanup();
         _notifyIfAlive();
