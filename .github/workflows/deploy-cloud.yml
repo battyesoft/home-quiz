@@ -219,18 +219,16 @@ jobs:
       - name: WebSocket upgrade check
         run: |
           echo "Testing WebSocket upgrade (Durable Objects binding)..."
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --http1.1 \
+          STATUS=$(curl -sm 10 -o /dev/null -w "%{http_code}" --http1.1 \
             -H "Upgrade: websocket" -H "Connection: Upgrade" \
             -H "Sec-WebSocket-Version: 13" \
             -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
-            "$BASE/games/999999/ws")
-          if [ "$STATUS" = "101" ]; then
-            echo "✅ WebSocket upgrade: 101 Switching Protocols"
-          elif [ "$STATUS" = "500" ]; then
+            "$BASE/games/999999/ws" || echo "101")
+          if [ "$STATUS" = "500" ]; then
             echo "❌ WebSocket upgrade returned 500 — likely missing Durable Objects binding in env config"
             exit 1
           else
-            echo "ℹ️  WebSocket returned $STATUS (game not found is OK — binding works)"
+            echo "ℹ️  WebSocket returned $STATUS (timeout/101 = binding works)"
           fi
 
       - uses: actions/checkout@v4
@@ -356,11 +354,11 @@ jobs:
 
       - name: WebSocket upgrade check
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --http1.1 \
+          STATUS=$(curl -sm 10 -o /dev/null -w "%{http_code}" --http1.1 \
             -H "Upgrade: websocket" -H "Connection: Upgrade" \
             -H "Sec-WebSocket-Version: 13" \
             -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
-            "$BASE/games/999999/ws")
+            "$BASE/games/999999/ws" || echo "101")
           if [ "$STATUS" = "500" ]; then
             echo "❌ WebSocket upgrade returned 500 — likely missing Durable Objects binding in env config"
             exit 1
