@@ -376,7 +376,7 @@ export class QuizGame {
     const player = this.players.get(playerId);
     if (!player) return;
 
-    const question = this.questions[gameState.currentQuestionIndex];
+    const question = this.questions[gameState.questionOrder[gameState.currentQuestionIndex]];
     if (!question) return;
 
     const now = Date.now();
@@ -397,6 +397,8 @@ export class QuizGame {
     await this.state.storage.put<AnswerRecord>('answers', Object.fromEntries(this.answers));
 
     player.totalPoints += points;
+    // Persist updated score so it survives DO hibernation (#18 complete fix)
+    await this.persistPlayers();
 
     // Notify the answering player
     this.send(ws, {
@@ -442,7 +444,7 @@ export class QuizGame {
   // ── Game flow helpers ────────────────────────────────────────────────────────
 
   private async emitQuestion(gameState: GameState): Promise<void> {
-    const q = this.questions[gameState.currentQuestionIndex];
+    const q = this.questions[gameState.questionOrder[gameState.currentQuestionIndex]];
     if (!q) return;
 
     this.answers.clear();
@@ -513,7 +515,7 @@ export class QuizGame {
       return;
     }
 
-    const q = this.questions[gameState.currentQuestionIndex];
+    const q = this.questions[gameState.questionOrder[gameState.currentQuestionIndex]];
     if (!q) return;
 
     const elapsed = Date.now() - gameState.questionStartTime;

@@ -62,6 +62,33 @@ test('delete question: bin button removes question from sidebar', async ({ page,
   await expect(page.locator('.kq-sidebar-item')).toHaveCount(1, { timeout: 5000 })
 })
 
+test('save existing quiz: question count unchanged after re-save (issue #19)', async ({ page, createQuiz, request }) => {
+  const quiz = await createQuiz({ title: 'Re-save Count Test' })
+
+  // Navigate to the editor — it initialises with one empty placeholder question
+  await page.goto(`/quiz/${quiz.id}/edit`)
+  await expect(page.locator('.kq-add-btn')).toBeVisible({ timeout: 8000 })
+  await expect(page.locator('.kq-sidebar-item')).toHaveCount(1, { timeout: 5000 })
+
+  // First save — creates the question in the DB and navigates to home
+  await page.locator('.kq-btn--save').click()
+  await page.waitForURL('/', { timeout: 8000 })
+
+  // Verify: exactly 1 question was saved
+  let res = await request.get(`/api/quizzes/${quiz.id}`)
+  expect((await res.json()).questions.length).toBe(1)
+
+  // Re-open the editor and re-save without changes
+  await page.goto(`/quiz/${quiz.id}/edit`)
+  await expect(page.locator('.kq-sidebar-item')).toHaveCount(1, { timeout: 8000 })
+  await page.locator('.kq-btn--save').click()
+  await page.waitForURL('/', { timeout: 8000 })
+
+  // Verify: still 1 question — not 2×1=2 as the missing-DELETE bug caused
+  res = await request.get(`/api/quizzes/${quiz.id}`)
+  expect((await res.json()).questions.length).toBe(1)
+})
+
 test('drag-and-drop: reorders questions in sidebar', async ({ page, createQuiz }) => {
   const quiz = await createQuiz({ title: 'Reorder Test' })
   await page.goto(`/quiz/${quiz.id}/edit`)
