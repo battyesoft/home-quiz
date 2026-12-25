@@ -36,6 +36,9 @@
   "env": {
     "staging": {
       "name": "home-quiz-staging",
+      "vars": {
+        "SENTRY_DSN": "https://e52e07cf53cf59c24924f25b0b8bdeab@o4512663253942272.ingest.de.sentry.io/4512663271637072"
+      },
       "durable_objects": {
         "bindings": [
           {
@@ -54,6 +57,9 @@
     },
     "production": {
       "name": "home-quiz",
+      "vars": {
+        "SENTRY_DSN": "https://e52e07cf53cf59c24924f25b0b8bdeab@o4512663253942272.ingest.de.sentry.io/4512663271637072"
+      },
       "durable_objects": {
         "bindings": [
           {
