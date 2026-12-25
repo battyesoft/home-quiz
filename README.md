@@ -128,15 +128,15 @@ All workflows are path-filtered and only run on pushes to `main`.
 
 | Workflow | File | Triggered by | What it does |
 |---|---|---|---|
-| **Cloud + Web CI** | `combined-ci.yml` | Push to `main` touching `cloud/**` or `web/**` | TypeScript check (`tsc --noEmit`) + React build + full Playwright e2e suite (Worker started locally via `wrangler dev`). Both jobs run in parallel. |
+| **Web and Cloud CI** | `combined-ci.yml` | Push to `main` touching `cloud/**` or `web/**` | TypeScript check (`tsc --noEmit`) + React build + full Playwright e2e suite (Worker started locally via `wrangler dev`). Both jobs run in parallel. |
 | **Flutter CI** | `flutter-ci.yml` | Push to `main` touching `flutter_app/**` | Unit tests, widget tests, Android emulator integration tests (S1, S2, S4), Android + web builds |
-| **Deploy Cloud** | `deploy-cloud.yml` | Cloud + Web CI completes on `main` | Deploys to staging → full Playwright regression against staging → deploys to production → smoke test |
+| **Deploy Cloud** | `deploy-cloud.yml` | Web and Cloud CI completes on `main` | Deploys to staging → full Playwright regression against staging → deploys to production → smoke test |
 | **Deploy Android** | `deploy-android.yml` | Flutter CI completes on `main` | Builds signed AAB, uploads to Play Store internal testing track |
 
 ### Deploy Cloud pipeline detail
 
 ```
-Cloud + Web CI passes on main
+Web and Cloud CI passes on main
   └─ ci-gate        checks the workflow_run conclusion (success or fail fast)
   └─ deploy-staging builds web app + deploys Worker to staging environment
   └─ smoke-test-staging  GET /health, GET /api/quizzes, WS check, full Playwright (17 tests) against staging

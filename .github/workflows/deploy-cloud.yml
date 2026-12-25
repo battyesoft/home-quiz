@@ -11,7 +11,7 @@ name: Deploy Cloud Platform (Staging → Production)
 #   5. Smoke-test production
 on:
   workflow_run:
-    workflows: ["Cloud + Web CI"]
+    workflows: ["Web and Cloud CI"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
