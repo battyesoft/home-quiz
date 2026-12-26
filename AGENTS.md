@@ -17,6 +17,7 @@
 |---|---|---|
 | `cloud/src` | `cloud/src/*.test.ts` | `cd cloud && npx vitest run --coverage` |
 | `flutter_app/lib` | `flutter_app/test/` | `scripts/flutter-coverage.sh` |
+| Player journeys (join, answer, reconnect) | `flutter_app/integration_test/` | `cd flutter_app && flutter test integration_test --dart-define=SERVER_URL=http://10.0.2.2:8787` (emulator and Worker running) |
 | `web/src` | `web/tests/*.spec.js` | `cd web && npx playwright test` (Worker running on 8787) |
 
 After the first two, check changed-line coverage with `scripts/diff-coverage.sh cloud` or
