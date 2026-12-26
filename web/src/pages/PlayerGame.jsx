@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 const P_COLS = 6, P_ROWS = 5, P_TOTAL = P_COLS * P_ROWS
 
-function PlayerProgressiveImage({ src, timeLimit, answered }) {
+function PlayerProgressiveImage({ src, timeLimit }) {
   const [revealedTiles, setRevealedTiles] = useState(new Set())
   const [tileOrder, setTileOrder] = useState([])
   const intervalRef = useRef(null)
@@ -26,13 +26,6 @@ function PlayerProgressiveImage({ src, timeLimit, answered }) {
     }, ms)
     return () => clearInterval(intervalRef.current)
   }, [src, timeLimit])
-
-  useEffect(() => {
-    if (answered) {
-      clearInterval(intervalRef.current)
-      setRevealedTiles(new Set(Array.from({ length: P_TOTAL }, (_, i) => i)))
-    }
-  }, [answered])
 
   return (
     <div style={{ position: 'relative', maxHeight: '150px', maxWidth: '100%', marginTop: '0.5rem', borderRadius: '8px', overflow: 'hidden', display: 'inline-block', width: '100%' }}>
@@ -227,7 +220,6 @@ export default function PlayerGame() {
                 <PlayerProgressiveImage
                   src={question.imageUrl}
                   timeLimit={question.timeLimit ?? 20}
-                  answered={!!answered}
                 />
               ) : (
                 <img src={question.imageUrl} alt=""

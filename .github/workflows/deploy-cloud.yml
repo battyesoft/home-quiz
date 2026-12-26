@@ -286,7 +286,7 @@ jobs:
           jq --arg id "$DB_ID" '.env.production.d1_databases[0].database_id = $id' wrangler.json > wrangler.json.tmp && mv wrangler.json.tmp wrangler.json
 
       - name: Run production D1 migrations
-        run: cd cloud && npx --no-install wrangler d1 migrations apply home-quiz-dev --remote
+        run: cd cloud && npx --no-install wrangler d1 migrations apply home-quiz-dev --env production --remote
 
       - name: Deploy Worker to production
         run: cd cloud && npx --no-install wrangler deploy --env production
