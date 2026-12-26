@@ -49,9 +49,16 @@ export default function JoinPage() {
     socket.emit('player_join', { gamePin: trimPin, playerName: trimName, playerAvatar: selectedAvatar })
 
     // Listen for confirmation or error once
-    const onJoined = () => {
+    let fallbackTimer = null
+
+    const cleanup = () => {
+      clearTimeout(fallbackTimer)
       socket.off('joined', onJoined)
       socket.off('error', onErr)
+    }
+
+    const onJoined = () => {
+      cleanup()
       // Store identity for PlayerGame
       sessionStorage.setItem('hq_pin', trimPin)
       sessionStorage.setItem('hq_name', trimName)
@@ -59,17 +66,16 @@ export default function JoinPage() {
       navigate('/play/game')
     }
     const onErr = ({ message }) => {
-      socket.off('joined', onJoined)
-      socket.off('error', onErr)
+      cleanup()
       setError(message || 'Could not join — check the PIN')
       setJoining(false)
     }
-
     socket.once('joined', onJoined)
     socket.once('error', onErr)
 
-    // Fallback: if no response in 3s, assume success (backend may not emit 'joined')
-    setTimeout(() => {
+    // Fallback: if no response in 3s, assume success (backend may not emit 'joined').
+    // Only fires when no error arrived — onErr calls cleanup() which cancels this.
+    fallbackTimer = setTimeout(() => {
       socket.off('joined', onJoined)
       socket.off('error', onErr)
       sessionStorage.setItem('hq_pin', trimPin)

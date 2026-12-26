@@ -191,6 +191,18 @@ export function useCloudSocket(initPin = null, { serverUrl = DEFAULT_SERVER } = 
       get connected() {
         return wsRef.current?.readyState === WebSocket.OPEN && !reconnectingRef.current
       },
+
+      // Explicitly close the connection and prevent auto-reconnect.
+      // Used by tests to simulate a clean disconnect without closing the whole browser context.
+      disconnect() {
+        cancelReconnect()
+        retryCountRef.current = 0
+        const ws = wsRef.current
+        // Clear pinRef first so the 'close' listener does not schedule a reconnect
+        pinRef.current = null
+        wsRef.current  = null
+        ws?.close()
+      },
     }
     socketRef.current = socket
   }

@@ -1,7 +1,7 @@
 // Requires the backend to be running on port 8787.
 import { test, expect } from './fixtures.js'
 
-test('join a game via PIN', async ({ page, request, createQuiz }) => {
+test('join a game via PIN', async ({ browser, request, createQuiz }) => {
   const quiz = await createQuiz({ title: 'E2E Join Test Quiz' })
 
   await request.post(`/api/quizzes/${quiz.id}/questions`, {
@@ -17,16 +17,28 @@ test('join a game via PIN', async ({ page, request, createQuiz }) => {
     },
   })
 
-  const gameRes = await request.post('/api/games', { data: { quizId: quiz.id } })
-  expect(gameRes.ok()).toBeTruthy()
-  const game = await gameRes.json()
+  // Open the host page — this initialises the Durable Object game state via
+  // the host WebSocket (host_init), creating the game and generating a PIN.
+  const hostCtx  = await browser.newContext()
+  const hostPage = await hostCtx.newPage()
+  await hostPage.goto(`/host/${quiz.id}`)
+  await expect(hostPage.getByText('Game Lobby')).toBeVisible({ timeout: 10000 })
 
-  await page.goto(`/play?pin=${game.gamePin}`)
-  await expect(page.locator('input[placeholder="e.g. 123456"]')).toHaveValue(String(game.gamePin))
+  const pinEl  = hostPage.locator('p').filter({ hasText: /^\d{6}$/ }).first()
+  const gamePin = (await pinEl.textContent({ timeout: 5000 })).trim()
 
-  await page.locator('input[placeholder="Enter your name"]').fill('TestPlayer')
-  await page.getByRole('button', { name: /Join Game/i }).click()
+  // Player opens the join page with the PIN pre-filled
+  const playerCtx  = await browser.newContext()
+  const playerPage = await playerCtx.newPage()
+  await playerPage.goto(`/play?pin=${gamePin}`)
+  await expect(playerPage.locator('input[placeholder="e.g. 123456"]')).toHaveValue(gamePin)
 
-  await expect(page).toHaveURL(/\/play\/game/, { timeout: 6000 })
-  await expect(page.getByText('Waiting for the host to start the game')).toBeVisible({ timeout: 5000 })
+  await playerPage.locator('input[placeholder="Enter your name"]').fill('TestPlayer')
+  await playerPage.getByRole('button', { name: /Join Game/i }).click()
+
+  await expect(playerPage).toHaveURL(/\/play\/game/, { timeout: 6000 })
+  await expect(playerPage.getByText('Waiting for the host to start the game')).toBeVisible({ timeout: 5000 })
+
+  await hostCtx.close()
+  await playerCtx.close()
 })
