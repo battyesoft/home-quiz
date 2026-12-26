@@ -8,6 +8,8 @@ on:
     paths:
       - 'cloud/**'
       - 'web/**'
+      - '.nvmrc'
+      - '!**.md'   # docs-only changes run nothing and deploy nothing
       - '.github/workflows/combined-ci.yml'
   pull_request:
     branches: [main]
@@ -25,7 +27,7 @@ jobs:
     outputs:
       run-ci: ${{ steps.check.outputs.run-ci }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Check for relevant file changes
@@ -37,8 +39,9 @@ jobs:
           fi
           BASE="${{ github.event.pull_request.base.sha }}"
           HEAD="${{ github.event.pull_request.head.sha }}"
-          CHANGED=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
-          if echo "$CHANGED" | grep -qE '^(cloud/|web/|\.github/workflows/combined-ci\.yml$|scripts/)'; then
+          # Three dots: only what the PR changed, not what main gained since it branched
+          CHANGED=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
+          if echo "$CHANGED" | grep -v '\.md$' | grep -qE '^(cloud/|web/|\.nvmrc$|\.github/workflows/combined-ci\.yml$|scripts/diff-coverage\.sh$)'; then
             echo "Relevant files changed — running full CI"
             echo "run-ci=true" >> "$GITHUB_OUTPUT"
           else
@@ -54,9 +57,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -77,9 +80,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -103,11 +106,11 @@ jobs:
       pull-requests: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -122,11 +125,22 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           if gh pr view ${{ github.event.pull_request.number }} --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qx low-coverage-ok; then
             echo "low-coverage-ok label set: skipping"
           else
-            scripts/diff-coverage.sh cloud "origin/${{ github.base_ref }}"
+            # Fetch the base branch so git show can read its tree
+            git fetch origin "$BASE_REF"
+            # Run the base branch's copy of the script so this PR cannot weaken its own gate
+            BASE_SCRIPT=$(mktemp)
+            if git show "origin/$BASE_REF:scripts/diff-coverage.sh" > "$BASE_SCRIPT" 2>/dev/null; then
+              chmod +x "$BASE_SCRIPT"
+              "$BASE_SCRIPT" cloud "origin/$BASE_REF"
+            else
+              echo "diff-coverage.sh absent on base branch; running current version as fallback"
+              scripts/diff-coverage.sh cloud "origin/$BASE_REF"
+            fi
           fi
 
   # ── Web build + Playwright e2e ────────────────────────────────────────────
@@ -136,9 +150,9 @@ jobs:
     if: needs.gate.outputs.run-ci == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -178,7 +192,7 @@ jobs:
       - name: Run Playwright tests
         run: cd web && npx playwright test --reporter=line --workers=1 --retries=1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report

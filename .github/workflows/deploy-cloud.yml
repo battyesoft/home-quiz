@@ -9,6 +9,8 @@ name: Deploy Cloud Platform (Staging → Production)
 #   3. Smoke-test staging — full Playwright regression against real staging URL
 #   4. Deploy to production
 #   5. Smoke-test production
+run-name: Deploy cloud ${{ github.event.workflow_run.head_sha || github.sha }}
+
 on:
   workflow_run:
     workflows: ["Web and Cloud CI"]
@@ -36,10 +38,36 @@ jobs:
           fi
           echo "✅ Cloud + Web CI passed — proceeding to deploy"
 
+  changes:
+    name: Check for deployable changes
+    needs: ci-gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      deploy: ${{ steps.check.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"   # manual runs always deploy
+          else
+            scripts/needs-deploy.sh cloud "$SHA" >> "$GITHUB_OUTPUT"
+          fi
+
   # ── 2+3. Build web + deploy to staging ────────────────────────────────────
   deploy-staging:
     name: Deploy to staging
-    needs: ci-gate
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: prod
 
@@ -49,11 +77,11 @@ jobs:
       STAGING_URL: https://home-quiz-staging.battyesoft.workers.dev
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -180,9 +208,9 @@ jobs:
             echo "ℹ️  WebSocket returned $STATUS (timeout/101 = binding works)"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -197,7 +225,7 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: https://home-quiz-staging.battyesoft.workers.dev
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: staging-playwright-report
@@ -216,11 +244,11 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
