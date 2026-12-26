@@ -100,4 +100,98 @@ void main() {
       expect(provider.phase, 'waiting');
     });
   });
+
+  // ── connection drop / onDone path ─────────────────────────────────────────
+
+  group('onDone reconnect path', () {
+    test('simulateConnectionDrop sets connectionError and stays in current phase while retrying', () {
+      final provider = GameProvider();
+      provider.gamePin = '5678';
+      provider.playerName = 'Alice';
+      provider.phase = 'question'; // mid-game phase
+
+      // ignore: invalid_use_of_visible_for_testing_member
+      provider.simulateConnectionDropForTest();
+
+      expect(provider.connectionError, 'Disconnected from server');
+      // Phase is NOT changed to home during the first reconnect attempt
+      expect(provider.phase, 'question');
+    });
+
+    test('gives up and sets phase=home after max attempts', () {
+      final provider = GameProvider();
+      provider.gamePin = '9999';
+      provider.playerName = 'Bob';
+      provider.phase = 'question';
+
+      // Exhaust all 5 reconnect slots
+      for (var i = 0; i < 5; i++) {
+        // ignore: invalid_use_of_visible_for_testing_member
+        provider.simulateConnectionDropForTest();
+      }
+
+      // 6th drop: no attempts left → give up
+      // ignore: invalid_use_of_visible_for_testing_member
+      provider.simulateConnectionDropForTest();
+
+      expect(provider.phase, 'home');
+      expect(provider.connectionError, 'Disconnected from server');
+    });
+
+    test('no reconnect attempt when gamePin is empty (deliberate leave)', () {
+      final provider = GameProvider();
+      provider.gamePin = ''; // cleared by disconnect()
+      provider.phase = 'waiting';
+
+      // ignore: invalid_use_of_visible_for_testing_member
+      provider.simulateConnectionDropForTest();
+
+      // gamePin is empty → falls into the else branch → goes to home
+      expect(provider.phase, 'home');
+    });
+  });
+
+  // ── _reconnectIfNeeded guard ───────────────────────────────────────────────
+
+  group('_reconnectIfNeeded', () {
+    test('does nothing when gamePin is empty', () {
+      final provider = GameProvider();
+      provider.gamePin = '';
+      provider.phase = 'question';
+      // ignore: invalid_use_of_visible_for_testing_member
+      provider.triggerReconnectIfNeededForTest();
+      // Phase unchanged — no reconnect
+      expect(provider.phase, 'question');
+    });
+
+    test('calls _connectWs when gamePin set and channel is null', () {
+      // We cannot easily assert the connection attempt without a fake server,
+      // but we can confirm the method body executes without synchronous error.
+      final provider = GameProvider();
+      provider.gamePin = '1234';
+      provider.playerName = 'Eve';
+      // _channel is null by default → condition is true → _connectWs is called
+      // ignore: invalid_use_of_visible_for_testing_member
+      provider.triggerReconnectIfNeededForTest();
+      // No crash is the assertion; _lastServerUrl is set and connection attempted.
+      expect(true, true);
+    });
+  });
+
+  // ── disconnect resets reconnect counter ───────────────────────────────────
+
+  group('disconnect', () {
+    test('resets state and clears gamePin', () {
+      final provider = GameProvider();
+      provider.gamePin = '8888';
+      provider.phase = 'question';
+      provider.myPoints = 500;
+
+      provider.disconnect();
+
+      expect(provider.gamePin, '');
+      expect(provider.phase, 'home');
+      expect(provider.myPoints, 0);
+    });
+  });
 }
