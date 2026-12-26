@@ -339,6 +339,12 @@ export class QuizGame {
       return;
     }
 
+    // Only the established host may start the game
+    if (gameState.hostSessionId && gameState.hostSessionId !== sessionId) {
+      this.send(ws, { type: 'error', message: 'Only the host can start the game' });
+      return;
+    }
+
     if (gameState.state !== 'waiting') {
       this.send(ws, { type: 'error', message: 'Game already started' });
       return;

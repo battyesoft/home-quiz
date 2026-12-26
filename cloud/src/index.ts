@@ -148,7 +148,8 @@ const workerHandler = {
         }
         if (method === 'GET') {
           const level  = url.searchParams.get('level');
-          const limit  = Math.min(parseInt(url.searchParams.get('limit') ?? '100'), 500);
+          const rawLimit = parseInt(url.searchParams.get('limit') ?? '100', 10);
+          const limit  = Number.isNaN(rawLimit) ? 100 : Math.min(rawLimit, 500);
           const source = url.searchParams.get('source');
           let q = `SELECT * FROM app_events`;
           const where: string[] = [];
