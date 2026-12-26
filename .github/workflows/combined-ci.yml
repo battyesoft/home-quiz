@@ -128,7 +128,7 @@ jobs:
             echo "low-coverage-ok label set: skipping"
           else
             # Fetch the base branch so git show can read its tree
-            git fetch origin "$BASE_REF" --depth=1
+            git fetch origin "$BASE_REF"
             # Run the base branch's copy of the script so this PR cannot weaken its own gate
             BASE_SCRIPT=$(mktemp)
             if git show "origin/$BASE_REF:scripts/diff-coverage.sh" > "$BASE_SCRIPT" 2>/dev/null; then
