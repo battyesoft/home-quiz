@@ -30,6 +30,11 @@ jobs:
   # ── 1. Gate ────────────────────────────────────────────────────────────────
   ci-gate:
     name: Verify CI passed
+    # workflow_run's branch filter also matches a fork's branch called "main", and
+    # this workflow holds deploy secrets. Only accept pushes to this repository.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
 
     steps:
@@ -93,6 +98,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Install web dependencies
         run: cd web && npm ci
@@ -222,6 +228,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Install web dependencies
         run: cd web && npm ci
@@ -260,6 +267,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Install web dependencies
         run: cd web && npm ci
@@ -359,6 +367,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Play a full game on production
         run: |
@@ -386,6 +395,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - run: |
           cd cloud
           npm ci
