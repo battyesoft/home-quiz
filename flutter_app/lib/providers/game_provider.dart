@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../logger.dart';
@@ -39,6 +40,11 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   StreamSubscription<dynamic>? _sub;
   bool _isDisposed = false;
   String _lastServerUrl = '';
+
+  // Bounded reconnect state: exponential backoff, give up after 5 attempts.
+  int _reconnectAttempts = 0;
+  static const int _maxReconnectAttempts = 5;
+  Timer? _reconnectTimer;
 
   GameProvider() {
     WidgetsBinding.instance.addObserver(this);
@@ -124,12 +130,35 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       },
       onDone: () {
         if (!identical(_channel, channel)) return;
-        if (phase != 'ended') {
-          connectionError = 'Disconnected from server';
-          AppLogger.log(event: 'ws_disconnected', level: 'warn',
-              gamePin: gamePin, playerName: playerName);
+        // Game end is handled server-side; the cleanup happens in _handleMessage.
+        if (phase == 'ended') return;
+
+        connectionError = 'Disconnected from server';
+        AppLogger.log(event: 'ws_disconnected', level: 'warn',
+            gamePin: gamePin, playerName: playerName);
+
+        // Clean up the dead channel so _reconnectIfNeeded can reconnect.
+        _cleanup();
+
+        // Attempt bounded reconnect with exponential backoff.
+        // No reconnect after deliberate leave (gamePin cleared in disconnect())
+        // or game end (phase == 'ended', guarded above).
+        if (gamePin.isNotEmpty && _reconnectAttempts < _maxReconnectAttempts) {
+          // 1 s, 2 s, 4 s, 8 s, 16 s — capped at 16 s per attempt
+          final delaySecs = 1 << _reconnectAttempts.clamp(0, 4);
+          _reconnectAttempts++;
+          _reconnectTimer?.cancel();
+          _reconnectTimer = Timer(Duration(seconds: delaySecs), () {
+            if (gamePin.isNotEmpty) {
+              final url = _lastServerUrl.isEmpty ? kServerUrl : _lastServerUrl;
+              _connectWs(gamePin, playerName, selectedAvatar, serverUrl: url);
+            }
+          });
+          // Stay in the current phase while retrying — don't go to home yet.
+          _notifyIfAlive();
+        } else {
+          // Gave up — let the user know and return to the home screen.
           phase = 'home';
-          _cleanup();
           _notifyIfAlive();
         }
       },
@@ -148,6 +177,12 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     switch (type) {
       case 'joined':
+        // Connection (re-)established — reset backoff counter.
+        _reconnectAttempts = 0;
+        _reconnectTimer?.cancel();
+        // Restore score from server when rejoining mid-game after a reconnect.
+        final tp = msg['totalPoints'];
+        if (tp != null) myPoints = (tp as num).toInt();
         phase = 'waiting';
         _notifyIfAlive();
         break;
@@ -183,8 +218,9 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
 
       case 'answer_result':
         lastAnswerResult = Map<String, dynamic>.from(msg);
-        final points = lastAnswerResult['points'] ?? 0;
-        myPoints += (points as num).toInt();
+        // Use the server's authoritative running total so the displayed score
+        // is correct after a reconnect (server already has the full history).
+        myPoints = ((lastAnswerResult['totalPoints'] ?? 0) as num).toInt();
         phase = 'result';
         _notifyIfAlive();
         break;
@@ -222,6 +258,7 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void disconnect() {
+    _reconnectAttempts = 0;
     _cleanup();
     phase = 'home';
     gamePin = '';
@@ -243,6 +280,8 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _cleanup() {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     _sub?.cancel();
     _sub = null;
     _channel?.sink.close();
@@ -260,4 +299,8 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   void _notifyIfAlive() {
     if (!_isDisposed) notifyListeners();
   }
+
+  /// Visible for testing only. Processes a raw JSON WebSocket message string.
+  @visibleForTesting
+  void processMessageForTest(String raw) => _handleMessage(raw);
 }

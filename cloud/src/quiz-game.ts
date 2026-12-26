@@ -221,10 +221,6 @@ export class QuizGame {
       this.send(ws, { type: 'error', message: 'Game already started' });
       return;
     }
-    if (!playerName) {
-      this.send(ws, { type: 'error', message: 'Player name required' });
-      return;
-    }
 
     // Find existing player by name (reconnect path)
     let player = [...this.players.values()].find(p => p.name === playerName);
@@ -235,7 +231,8 @@ export class QuizGame {
       this.sessionToPlayerId.set(sessionId, player.id);
       await this.persistPlayers();
 
-      this.send(ws, { type: 'joined', playerId: player.id, gamePin: gameState.pin });
+      // Include totalPoints so the Flutter client can restore myPoints on rejoin
+      this.send(ws, { type: 'joined', playerId: player.id, gamePin: gameState.pin, totalPoints: player.totalPoints });
       this.broadcastPlayerList(gameState, playerName);
 
       // Send current game state to reconnecting player
