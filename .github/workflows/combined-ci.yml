@@ -125,11 +125,22 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           if gh pr view ${{ github.event.pull_request.number }} --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qx low-coverage-ok; then
             echo "low-coverage-ok label set: skipping"
           else
-            scripts/diff-coverage.sh cloud "origin/${{ github.base_ref }}"
+            # Fetch the base branch so git show can read its tree
+            git fetch origin "$BASE_REF"
+            # Run the base branch's copy of the script so this PR cannot weaken its own gate
+            BASE_SCRIPT=$(mktemp)
+            if git show "origin/$BASE_REF:scripts/diff-coverage.sh" > "$BASE_SCRIPT" 2>/dev/null; then
+              chmod +x "$BASE_SCRIPT"
+              "$BASE_SCRIPT" cloud "origin/$BASE_REF"
+            else
+              echo "diff-coverage.sh absent on base branch; running current version as fallback"
+              scripts/diff-coverage.sh cloud "origin/$BASE_REF"
+            fi
           fi
 
   # ── Web build + Playwright e2e ────────────────────────────────────────────
