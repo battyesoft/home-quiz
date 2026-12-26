@@ -360,9 +360,8 @@ jobs:
             echo "✅ WebSocket upgrade: $STATUS (binding works)"
           fi
 
+      # Tests come from main, as in the staging smoke test
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-node@v7
         with:
