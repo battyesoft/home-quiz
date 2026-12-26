@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run-ci: ${{ steps.check.outputs.run-ci }}
+      run-integration: ${{ steps.check.outputs.run-integration }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,6 +29,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then
             echo "run-ci=true" >> "$GITHUB_OUTPUT"
+            echo "run-integration=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           BASE="${{ github.event.pull_request.base.sha }}"
@@ -40,6 +42,12 @@ jobs:
           else
             echo "No flutter_app/** changes — skipping Flutter CI"
             echo "run-ci=false" >> "$GITHUB_OUTPUT"
+          fi
+          # The emulator tests talk to the Worker, so cloud/ changes count too
+          if echo "$CHANGED" | grep -v '\.md$' | grep -qE '^(flutter_app/|cloud/|\.github/workflows/flutter-ci\.yml$)'; then
+            echo "run-integration=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run-integration=false" >> "$GITHUB_OUTPUT"
           fi
 
   test:
@@ -90,10 +98,83 @@ jobs:
 
   integration-test:
     name: Flutter integration tests (emulator)
+    needs: gate
+    if: needs.gate.outputs.run-integration == 'true'
     runs-on: ubuntu-latest
-    if: false  # integration tests removed (local Docker backend deleted)
+    timeout-minutes: 45
     steps:
-      - run: echo "Integration tests removed — local backend no longer exists"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('flutter_app/android/**/*.gradle*', 'flutter_app/android/gradle/wrapper/gradle-wrapper.properties', 'flutter_app/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+      # Force kotlin-gradle-plugin to the version the main project already uses
+      - name: Gradle init -- force kotlin-gradle-plugin version
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/00-kotlin-force.gradle << 'EOF'
+          allprojects {
+            buildscript {
+              configurations.all {
+                resolutionStrategy {
+                  force 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.20'
+                  force 'org.jetbrains.kotlin:kotlin-stdlib:2.3.20'
+                  force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.3.20'
+                }
+              }
+            }
+          }
+          EOF
+      - name: Start Worker backend
+        env:
+          CLOUDFLARE_API_TOKEN: unused
+        run: |
+          cd cloud
+          npm ci
+          npx --no-install wrangler d1 migrations apply home-quiz-dev --local --persist-to .wrangler/state
+          nohup npx --no-install wrangler dev --local --ip 127.0.0.1 --port 8787 \
+            --persist-to .wrangler/state > "$RUNNER_TEMP/worker.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8787/health && exit 0
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/worker.log"
+          exit 1
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: cd flutter_app && flutter pub get
+      - name: Run integration tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: flutter_app
+          script: flutter test integration_test --flavor staging --dart-define=SERVER_URL=http://10.0.2.2:8787
+      - name: Worker log
+        if: failure()
+        run: cat "$RUNNER_TEMP/worker.log"
 
   build-android:
     name: Flutter Android build
@@ -138,7 +219,7 @@ jobs:
             }
           }
           EOF
-      - run: cd flutter_app && flutter pub get && flutter build apk --debug
+      - run: cd flutter_app && flutter pub get && flutter build apk --debug --flavor staging
 
   build-web:
     name: Flutter web build

@@ -11,6 +11,17 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      app:
+        description: Which app to build and upload
+        type: choice
+        options: [staging, prod]
+        default: staging
+
+# One upload at a time; a running one is never cut off
+concurrency:
+  group: deploy-android
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -20,9 +31,12 @@ jobs:
   changes:
     name: Check for deployable changes
     # Skip immediately if the triggering CI workflow itself failed.
+    # workflow_run's branch filter also matches a fork's branch called "main", and
+    # this workflow holds deploy secrets. Only accept pushes to this repository.
     if: >
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,7 +66,15 @@ jobs:
     needs: changes
     if: needs.changes.outputs.deploy == 'true'
 
+    env:
+      # Automatic runs always build the staging app. Production is chosen by hand.
+      FLAVOR: ${{ inputs.app || 'staging' }}
+
     steps:
+      - name: Production releases come from main only
+        if: env.FLAVOR == 'prod' && github.ref != 'refs/heads/main'
+        run: exit 1
+
       # ── Gate: all three CI workflows must be green on this commit ─────────
       - name: Check all CI workflows passed
         if: github.event_name != 'workflow_dispatch'
@@ -159,9 +181,10 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build appbundle --release \
+            --flavor "$FLAVOR" \
             --build-number=${{ github.run_number }} \
             --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }} \
-            --dart-define=SENTRY_ENV=staging
+            --dart-define=SENTRY_ENV=${{ env.FLAVOR == 'prod' && 'production' || 'staging' }}
         working-directory: flutter_app
 
       # ── Upload AAB as artifact ────────────────────────────────────────────
@@ -169,7 +192,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: app-release-aab
-          path: flutter_app/build/app/outputs/bundle/release/app-release.aab
+          path: flutter_app/build/app/outputs/bundle/${{ env.FLAVOR }}Release/app-${{ env.FLAVOR }}-release.aab
           retention-days: 7
 
       # ── Upload to Play Store internal track ───────────────────────────────
@@ -177,8 +200,8 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.battyesoft.home_quiz
-          releaseFiles: flutter_app/build/app/outputs/bundle/release/app-release.aab
+          packageName: ${{ env.FLAVOR == 'prod' && 'com.battyesoft.home_quiz' || 'com.battyesoft.home_quiz.staging' }}
+          releaseFiles: flutter_app/build/app/outputs/bundle/${{ env.FLAVOR }}Release/app-${{ env.FLAVOR }}-release.aab
           track: internal
           status: completed
           whatsNewDirectory: flutter_app/distribution/whatsnew

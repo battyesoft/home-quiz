@@ -15,7 +15,7 @@
  */
 
 import { QuizGame } from './quiz-game';
-import { handleQuizzes, handleQuizById, handleAddQuestion } from './routes/quizzes';
+import { handleQuizzes, handleQuizById, handleAddQuestion, handleDeleteQuestion } from './routes/quizzes';
 import { handleCreateGame, handleGetGame } from './routes/games';
 import * as Sentry from '@sentry/cloudflare';
 
@@ -83,6 +83,11 @@ const workerHandler = {
         return handleAddQuestion(request, env, json, addQMatch[1]);
       }
 
+      const delQMatch = pathname.match(/^\/api\/quizzes\/([^/]+)\/questions\/([^/]+)$/);
+      if (delQMatch && method === 'DELETE') {
+        return handleDeleteQuestion(request, env, json, delQMatch[1], delQMatch[2]);
+      }
+
       // ── File upload → stored as base64 data URL in D1 ────────────────────
       const uploadMatch = pathname.match(/^\/api\/quizzes\/([^/]+)\/upload$/);
       if (uploadMatch && method === 'POST') {
@@ -143,7 +148,8 @@ const workerHandler = {
         }
         if (method === 'GET') {
           const level  = url.searchParams.get('level');
-          const limit  = Math.min(parseInt(url.searchParams.get('limit') ?? '100'), 500);
+          const rawLimit = parseInt(url.searchParams.get('limit') ?? '100', 10);
+          const limit  = Number.isNaN(rawLimit) ? 100 : Math.min(rawLimit, 500);
           const source = url.searchParams.get('source');
           let q = `SELECT * FROM app_events`;
           const where: string[] = [];

@@ -39,6 +39,7 @@ class _ResultScreenState extends State<ResultScreen>
       builder: (context, provider, _) {
         if (provider.phase == 'leaderboard') {
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
@@ -47,6 +48,7 @@ class _ResultScreenState extends State<ResultScreen>
         } else if (provider.phase == 'ended') {
           // Edge case: game_ended arrives before leaderboard is shown.
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const GameEndScreen()),

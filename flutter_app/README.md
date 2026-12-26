@@ -15,14 +15,24 @@ The app connects to the cloud backend at `https://home-quiz-staging.battyesoft.w
 ```bash
 cd flutter_app
 flutter pub get
-flutter build apk --debug
-adb install -r build/app/outputs/flutter-apk/app-debug.apk
+flutter build apk --debug --flavor staging
+adb install -r build/app/outputs/flutter-apk/app-staging-debug.apk
 ```
 
 Override the server URL at build time:
 ```bash
-flutter build apk --dart-define=SERVER_URL=https://home-quiz-staging.battyesoft.workers.dev
+flutter build apk --flavor staging --dart-define=SERVER_URL=https://home-quiz-staging.battyesoft.workers.dev
 ```
+
+## Staging and production apps
+
+| Flavor | Name | Package | Server |
+|---|---|---|---|
+| `staging` (default) | Home Quiz Staging | `com.battyesoft.home_quiz.staging` | staging |
+| `prod` | Home Quiz | `com.battyesoft.home_quiz` | production |
+
+Merges to `main` upload the staging app. Upload production by running the
+"Deploy Android to Play Store" workflow by hand and choosing `prod`.
 
 ## Tests
 

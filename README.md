@@ -38,8 +38,8 @@ Local data persists in `cloud/.wrangler/state` between restarts. Press Ctrl-C to
 **Install** (do once per device, or after rebuilding):
 ```bash
 cd flutter_app
-flutter build apk --debug
-adb install -r build/app/outputs/flutter-apk/app-debug.apk
+flutter build apk --debug --flavor staging
+adb install -r build/app/outputs/flutter-apk/app-staging-debug.apk
 ```
 
 **Connect**: the app reads the server URL from the QR code shown on the host screen. By default it points to the production Worker (`https://home-quiz.battyesoft.workers.dev`), so no code changes are needed to play on any network.

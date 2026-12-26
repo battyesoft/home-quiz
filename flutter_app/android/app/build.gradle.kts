@@ -49,6 +49,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // Two apps that can be installed side by side: see flutter_app/README.md
+    buildFeatures {
+        resValues = true
+    }
+
+    flavorDimensions += "env"
+    productFlavors {
+        create("staging") {
+            dimension = "env"
+            applicationIdSuffix = ".staging"
+            resValue("string", "app_name", "Home Quiz Staging")
+        }
+        create("prod") {
+            dimension = "env"
+            resValue("string", "app_name", "Home Quiz")
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")

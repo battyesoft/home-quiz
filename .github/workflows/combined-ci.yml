@@ -70,7 +70,7 @@ jobs:
         run: cd cloud && npx tsc --noEmit
 
       - name: Security audit (cloud)
-        run: cd cloud && npm audit --audit-level=high --production || true
+        run: cd cloud && npm audit --audit-level=high --omit=dev
 
   # ── Web lint + security ───────────────────────────────────────────────────
   lint:
@@ -93,7 +93,7 @@ jobs:
         run: cd web && npm run lint
 
       - name: Security audit (web)
-        run: cd web && npm audit --audit-level=high --production || true
+        run: cd web && npm audit --audit-level=high --omit=dev
 
   # ── Cloud DO unit tests ───────────────────────────────────────────────────
   cloud-test:

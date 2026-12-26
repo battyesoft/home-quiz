@@ -21,13 +21,27 @@ on:
 permissions:
   contents: read
 
+# Never let two deploys (and their migrations) run at once
+concurrency:
+  group: deploy-cloud
+  cancel-in-progress: false
+
 jobs:
   # ── 1. Gate ────────────────────────────────────────────────────────────────
   ci-gate:
     name: Verify CI passed
+    # workflow_run's branch filter also matches a fork's branch called "main", and
+    # this workflow holds deploy secrets. Only accept pushes to this repository.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
 
     steps:
+      - name: Manual deploys come from main only
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: exit 1
+
       - name: Check CI conclusion
         if: github.event_name != 'workflow_dispatch'
         run: |
@@ -84,6 +98,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Install web dependencies
         run: cd web && npm ci
@@ -213,6 +228,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Install web dependencies
         run: cd web && npm ci
@@ -251,6 +267,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Install web dependencies
         run: cd web && npm ci
@@ -283,13 +300,13 @@ jobs:
           else
             echo "Found production database: $DB_ID"
           fi
-          sed -i 's|"database_id": "local"|"database_id": "'"$DB_ID"'"|' wrangler.json
+          jq --arg id "$DB_ID" '.env.production.d1_databases[0].database_id = $id' wrangler.json > wrangler.json.tmp && mv wrangler.json.tmp wrangler.json
 
       - name: Run production D1 migrations
-        run: cd cloud && npx --no-install wrangler d1 migrations apply home-quiz-dev --remote
+        run: cd cloud && npx --no-install wrangler d1 migrations apply home-quiz-dev --env production --remote
 
       - name: Deploy Worker to production
-        run: cd cloud && npx --no-install wrangler deploy
+        run: cd cloud && npx --no-install wrangler deploy --env production
 
   # ── 6. Smoke-test production ───────────────────────────────────────────────
   smoke-test-production:
@@ -326,7 +343,7 @@ jobs:
           echo "Create game: $GAME"
           PIN=$(echo "$GAME" | python3 -c "import json,sys; print(json.load(sys.stdin)['gamePin'])")
           echo "✅ Production game created: PIN $PIN"
-          curl -s -X DELETE "$BASE/api/quizzes/$QUIZ_ID" > /dev/null
+          curl -sf -X DELETE "$BASE/api/quizzes/$QUIZ_ID" > /dev/null
           echo "✅ Cleanup done"
 
       - name: WebSocket upgrade check
@@ -342,3 +359,44 @@ jobs:
           else
             echo "✅ WebSocket upgrade: $STATUS (binding works)"
           fi
+
+      # Tests come from main, as in the staging smoke test
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Play a full game on production
+        run: |
+          cd web
+          npm ci
+          npx playwright install chromium --with-deps
+          npx playwright test game-flow-full --reporter=line --workers=1 --retries=1
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ env.BASE }}
+
+  # ── 7. Roll back if production is broken ──────────────────────────────────
+  # Restores the previous Worker only. D1 migrations are NOT undone, so keep
+  # them backwards compatible.
+  rollback-production:
+    name: Roll back production
+    needs: [deploy-production, smoke-test-production]
+    if: ${{ !cancelled() && needs.deploy-production.result == 'success' && needs.smoke-test-production.result == 'failure' }}
+    runs-on: ubuntu-latest
+    environment: prod
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: |
+          cd cloud
+          npm ci
+          npx --no-install wrangler rollback --env production --yes \
+            --message "Smoke test failed for ${{ github.event.workflow_run.head_sha || github.sha }}"
