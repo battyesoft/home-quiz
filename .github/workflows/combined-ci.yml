@@ -8,6 +8,8 @@ on:
     paths:
       - 'cloud/**'
       - 'web/**'
+      - '.nvmrc'
+      - '!**.md'   # docs-only changes run nothing and deploy nothing
       - '.github/workflows/combined-ci.yml'
   pull_request:
     branches: [main]
@@ -37,8 +39,9 @@ jobs:
           fi
           BASE="${{ github.event.pull_request.base.sha }}"
           HEAD="${{ github.event.pull_request.head.sha }}"
-          CHANGED=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
-          if echo "$CHANGED" | grep -qE '^(cloud/|web/|\.github/workflows/combined-ci\.yml$|scripts/)'; then
+          # Three dots: only what the PR changed, not what main gained since it branched
+          CHANGED=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
+          if echo "$CHANGED" | grep -v '\.md$' | grep -qE '^(cloud/|web/|\.nvmrc$|\.github/workflows/combined-ci\.yml$|scripts/diff-coverage\.sh$)'; then
             echo "Relevant files changed — running full CI"
             echo "run-ci=true" >> "$GITHUB_OUTPUT"
           else
