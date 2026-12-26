@@ -83,6 +83,9 @@ export default function PlayerGame() {
   // Always use cloud WebSocket
   const socket = useCloudSocket(gamePin)
 
+  // Expose the socket for tests (window.__hqSocket.disconnect() simulates a drop).
+  useEffect(() => { window.__hqSocket = socket }, [socket])
+
   // If arrived here directly (e.g. page refresh), re-emit join
   useEffect(() => {
     if (gamePin && playerName) {
