@@ -171,7 +171,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: flutter_app
-          script: flutter test integration_test --dart-define=SERVER_URL=http://10.0.2.2:8787
+          script: flutter test integration_test --flavor staging --dart-define=SERVER_URL=http://10.0.2.2:8787
       - name: Worker log
         if: failure()
         run: cat "$RUNNER_TEMP/worker.log"
@@ -219,7 +219,7 @@ jobs:
             }
           }
           EOF
-      - run: cd flutter_app && flutter pub get && flutter build apk --debug
+      - run: cd flutter_app && flutter pub get && flutter build apk --debug --flavor staging
 
   build-web:
     name: Flutter web build

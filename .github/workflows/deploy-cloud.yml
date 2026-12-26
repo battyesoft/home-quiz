@@ -21,6 +21,11 @@ on:
 permissions:
   contents: read
 
+# Never let two deploys (and their migrations) run at once
+concurrency:
+  group: deploy-cloud
+  cancel-in-progress: false
+
 jobs:
   # ── 1. Gate ────────────────────────────────────────────────────────────────
   ci-gate:
@@ -28,6 +33,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Manual deploys come from main only
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: exit 1
+
       - name: Check CI conclusion
         if: github.event_name != 'workflow_dispatch'
         run: |
@@ -326,7 +335,7 @@ jobs:
           echo "Create game: $GAME"
           PIN=$(echo "$GAME" | python3 -c "import json,sys; print(json.load(sys.stdin)['gamePin'])")
           echo "✅ Production game created: PIN $PIN"
-          curl -s -X DELETE "$BASE/api/quizzes/$QUIZ_ID" > /dev/null
+          curl -sf -X DELETE "$BASE/api/quizzes/$QUIZ_ID" > /dev/null
           echo "✅ Cleanup done"
 
       - name: WebSocket upgrade check
@@ -342,3 +351,43 @@ jobs:
           else
             echo "✅ WebSocket upgrade: $STATUS (binding works)"
           fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Play a full game on production
+        run: |
+          cd web
+          npm ci
+          npx playwright install chromium --with-deps
+          npx playwright test game-flow-full --reporter=line --workers=1 --retries=1
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ env.BASE }}
+
+  # ── 7. Roll back if production is broken ──────────────────────────────────
+  # Restores the previous Worker only. D1 migrations are NOT undone, so keep
+  # them backwards compatible.
+  rollback-production:
+    name: Roll back production
+    needs: [deploy-production, smoke-test-production]
+    if: ${{ !cancelled() && needs.deploy-production.result == 'success' && needs.smoke-test-production.result == 'failure' }}
+    runs-on: ubuntu-latest
+    environment: prod
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: |
+          cd cloud
+          npm ci
+          npx --no-install wrangler rollback --env production --yes \
+            --message "Smoke test failed for ${{ github.event.workflow_run.head_sha || github.sha }}"
