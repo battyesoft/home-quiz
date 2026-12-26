@@ -209,7 +209,7 @@ export default function QuizEditor() {
         const existing = await fetch(`/api/quizzes/${quizId}`).then(r => r.json())
         await Promise.all(
           (existing.questions || []).map(eq =>
-            fetch(`/api/questions/${eq.id}`, { method: 'DELETE' })
+            fetch(`/api/quizzes/${quizId}/questions/${eq.id}`, { method: 'DELETE' })
           )
         )
       }
@@ -224,7 +224,6 @@ export default function QuizEditor() {
             videoUrl: q.videoUrl,
             musicUrl: q.musicUrl,
             musicStartTime: q.musicStartTime ?? 0,
-            progressiveReveal: !!(q.progressiveReveal),
             progressiveReveal: !!(q.progressiveReveal),
             timeLimit: q.timeLimit,
             options: q.options.map((text, i) => ({ text, isCorrect: i === q.correctIndex })),
