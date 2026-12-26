@@ -132,37 +132,45 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
         if (!identical(_channel, channel)) return;
         // Game end is handled server-side; the cleanup happens in _handleMessage.
         if (phase == 'ended') return;
-
-        connectionError = 'Disconnected from server';
-        AppLogger.log(event: 'ws_disconnected', level: 'warn',
-            gamePin: gamePin, playerName: playerName);
-
-        // Clean up the dead channel so _reconnectIfNeeded can reconnect.
-        _cleanup();
-
-        // Attempt bounded reconnect with exponential backoff.
-        // No reconnect after deliberate leave (gamePin cleared in disconnect())
-        // or game end (phase == 'ended', guarded above).
-        if (gamePin.isNotEmpty && _reconnectAttempts < _maxReconnectAttempts) {
-          // 1 s, 2 s, 4 s, 8 s, 16 s — capped at 16 s per attempt
-          final delaySecs = 1 << _reconnectAttempts.clamp(0, 4);
-          _reconnectAttempts++;
-          _reconnectTimer?.cancel();
-          _reconnectTimer = Timer(Duration(seconds: delaySecs), () {
-            if (gamePin.isNotEmpty) {
-              final url = _lastServerUrl.isEmpty ? kServerUrl : _lastServerUrl;
-              _connectWs(gamePin, playerName, selectedAvatar, serverUrl: url);
-            }
-          });
-          // Stay in the current phase while retrying — don't go to home yet.
-          _notifyIfAlive();
-        } else {
-          // Gave up — let the user know and return to the home screen.
-          phase = 'home';
-          _notifyIfAlive();
-        }
+        _handleConnectionDone();
       },
     );
+  }
+
+  /// Reconnect-with-backoff path fired when the WebSocket stream closes
+  /// unexpectedly (not by deliberate leave or game-end).
+  ///
+  /// Separated from the [onDone] closure to keep the closure thin and to
+  /// expose the logic for unit testing without a live WebSocket.
+  void _handleConnectionDone() {
+    connectionError = 'Disconnected from server';
+    AppLogger.log(event: 'ws_disconnected', level: 'warn',
+        gamePin: gamePin, playerName: playerName);
+
+    // Clean up the dead channel so _reconnectIfNeeded can reconnect.
+    _cleanup();
+
+    // Attempt bounded reconnect with exponential backoff.
+    // No reconnect after deliberate leave (gamePin cleared in disconnect())
+    // or game end (phase == 'ended', guarded by the caller).
+    if (gamePin.isNotEmpty && _reconnectAttempts < _maxReconnectAttempts) {
+      // 1 s, 2 s, 4 s, 8 s, 16 s — capped at 16 s per attempt
+      final delaySecs = 1 << _reconnectAttempts.clamp(0, 4);
+      _reconnectAttempts++;
+      _reconnectTimer?.cancel();
+      _reconnectTimer = Timer(Duration(seconds: delaySecs), () {
+        if (gamePin.isNotEmpty) {
+          final url = _lastServerUrl.isEmpty ? kServerUrl : _lastServerUrl;
+          _connectWs(gamePin, playerName, selectedAvatar, serverUrl: url);
+        }
+      });
+      // Stay in the current phase while retrying — don't go to home yet.
+      _notifyIfAlive();
+    } else {
+      // Gave up — let the user know and return to the home screen.
+      phase = 'home';
+      _notifyIfAlive();
+    }
   }
 
   void _handleMessage(String raw) {
@@ -303,4 +311,15 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// Visible for testing only. Processes a raw JSON WebSocket message string.
   @visibleForTesting
   void processMessageForTest(String raw) => _handleMessage(raw);
+
+  /// Visible for testing only. Triggers the reconnect path as if the WebSocket
+  /// stream closed unexpectedly (foreground drop). Sets up an in-progress
+  /// reconnect attempt and fires the backoff timer.
+  @visibleForTesting
+  void simulateConnectionDropForTest() => _handleConnectionDone();
+
+  /// Visible for testing only. Calls [_reconnectIfNeeded] so tests can verify
+  /// the lifecycle-resumed reconnect guard without an actual lifecycle event.
+  @visibleForTesting
+  void triggerReconnectIfNeededForTest() => _reconnectIfNeeded();
 }
