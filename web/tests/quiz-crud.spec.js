@@ -65,26 +65,33 @@ test('delete question: bin button removes question from sidebar', async ({ page,
 test('save existing quiz: question count unchanged after re-save (issue #19)', async ({ page, createQuiz, request }) => {
   const quiz = await createQuiz({ title: 'Re-save Count Test' })
 
-  // Navigate to the editor — it initialises with one empty placeholder question
-  await page.goto(`/quiz/${quiz.id}/edit`)
-  await expect(page.locator('.kq-add-btn')).toBeVisible({ timeout: 8000 })
-  await expect(page.locator('.kq-sidebar-item')).toHaveCount(1, { timeout: 5000 })
+  // Add a question directly via API so the editor starts with real saved data
+  const addRes = await request.post(`/api/quizzes/${quiz.id}/questions`, {
+    data: {
+      text: 'What is the capital of France?',
+      options: [
+        { text: 'Berlin', isCorrect: false },
+        { text: 'Paris', isCorrect: true },
+        { text: 'Madrid', isCorrect: false },
+        { text: 'Rome', isCorrect: false },
+      ],
+    },
+  })
+  expect(addRes.ok()).toBeTruthy()
 
-  // First save — creates the question in the DB and navigates to home
-  await page.locator('.kq-btn--save').click()
-  await page.waitForURL('/', { timeout: 8000 })
-
-  // Verify: exactly 1 question was saved
+  // Confirm baseline: 1 question in DB
   let res = await request.get(`/api/quizzes/${quiz.id}`)
   expect((await res.json()).questions.length).toBe(1)
 
-  // Re-open the editor and re-save without changes
+  // Open the editor — the saved question appears in the sidebar
   await page.goto(`/quiz/${quiz.id}/edit`)
   await expect(page.locator('.kq-sidebar-item')).toHaveCount(1, { timeout: 8000 })
+
+  // Re-save without changing anything
   await page.locator('.kq-btn--save').click()
   await page.waitForURL('/', { timeout: 8000 })
 
-  // Verify: still 1 question — not 2×1=2 as the missing-DELETE bug caused
+  // Verify: still 1 question (not 2×1=2 as the missing-DELETE bug caused)
   res = await request.get(`/api/quizzes/${quiz.id}`)
   expect((await res.json()).questions.length).toBe(1)
 })
