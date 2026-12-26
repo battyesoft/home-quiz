@@ -15,6 +15,7 @@ class AnsweredScreen extends StatelessWidget {
       builder: (context, provider, _) {
         if (provider.phase == 'result') {
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const ResultScreen()),
@@ -24,6 +25,7 @@ class AnsweredScreen extends StatelessWidget {
           // Edge case: leaderboard fires before answer_result arrives.
           // Navigate directly so the player isn't stuck on the answered screen.
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
@@ -33,6 +35,7 @@ class AnsweredScreen extends StatelessWidget {
           // Edge case: game_ended fires before answer_result / leaderboard.
           // Navigate directly to GameEndScreen so the player isn't stuck here.
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const GameEndScreen()),

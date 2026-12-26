@@ -14,6 +14,7 @@ class LeaderboardScreen extends StatelessWidget {
       builder: (context, provider, _) {
         if (provider.phase == 'question') {
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const QuestionScreen()),
@@ -21,6 +22,7 @@ class LeaderboardScreen extends StatelessWidget {
           });
         } else if (provider.phase == 'ended') {
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const GameEndScreen()),
@@ -87,8 +89,22 @@ class LeaderboardScreen extends StatelessWidget {
                         child: _buildPodium(board, myName),
                       ),
 
-                    // Remaining players (rank 4+)
-                    if (board.length > 3)
+                    // For a solo game (issue #53) show the single player in a
+                    // rank row so they always see their score on the leaderboard.
+                    // Remaining players start at rank 4 when a full podium is shown.
+                    if (board.length == 1)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _buildRankRow(board[0] as Map, 1, myName),
+                            ],
+                          ),
+                        ),
+                      )
+                    else if (board.length > 3)
                       Expanded(
                         child: ListView.builder(
                           padding: const EdgeInsets.symmetric(horizontal: 16),

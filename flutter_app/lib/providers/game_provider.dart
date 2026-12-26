@@ -185,9 +185,11 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     switch (type) {
       case 'joined':
-        // Connection (re-)established — reset backoff counter.
+        // Connection (re-)established — reset backoff counter and clear any
+        // prior connection error so the UI does not show a stale banner.
         _reconnectAttempts = 0;
         _reconnectTimer?.cancel();
+        connectionError = '';
         // Restore score from server when rejoining mid-game after a reconnect.
         final tp = msg['totalPoints'];
         if (tp != null) myPoints = (tp as num).toInt();
