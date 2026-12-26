@@ -64,6 +64,7 @@ class _WaitingScreenState extends State<WaitingScreen>
 
         if (provider.phase == 'question') {
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const QuestionScreen()),
