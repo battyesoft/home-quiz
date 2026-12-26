@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'flutter_app/**'
+      - '!**.md'   # docs-only changes run nothing and deploy nothing
       - '.github/workflows/flutter-ci.yml'
   pull_request:
     branches: [main]
@@ -31,8 +32,9 @@ jobs:
           fi
           BASE="${{ github.event.pull_request.base.sha }}"
           HEAD="${{ github.event.pull_request.head.sha }}"
-          CHANGED=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
-          if echo "$CHANGED" | grep -qE '^(flutter_app/|\.github/workflows/flutter-ci\.yml$|scripts/)'; then
+          # Three dots: only what the PR changed, not what main gained since it branched
+          CHANGED=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null || git diff --name-only HEAD~1)
+          if echo "$CHANGED" | grep -v '\.md$' | grep -qE '^(flutter_app/|\.github/workflows/flutter-ci\.yml$|scripts/(diff|flutter)-coverage\.sh$)'; then
             echo "Flutter files changed — running CI"
             echo "run-ci=true" >> "$GITHUB_OUTPUT"
           else
